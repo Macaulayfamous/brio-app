@@ -1,0 +1,824 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/network/api_client.dart';
+import '../../../core/theme/app_colors.dart';
+import '../models/trainer_relationship.dart';
+import '../services/trainer_relationship_service.dart';
+
+class TrainerRelationshipsScreen
+    extends StatefulWidget {
+  const TrainerRelationshipsScreen({
+    super.key,
+    this.viewerRole = 'boxer',
+  });
+
+  final String viewerRole;
+
+  @override
+  State<TrainerRelationshipsScreen> createState() {
+    return _TrainerRelationshipsScreenState();
+  }
+}
+
+class _TrainerRelationshipsScreenState
+    extends State<TrainerRelationshipsScreen> {
+  late final TrainerRelationshipService _service;
+
+  TrainerRelationshipsResponse? _response;
+
+  bool _isLoading = true;
+  bool _isRefreshing = false;
+  String? _errorMessage;
+  String? _updatingRelationshipId;
+
+  bool get _isTrainer {
+    return widget.viewerRole.trim().toLowerCase() ==
+        'trainer';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+
+    _service = TrainerRelationshipService();
+    _loadRelationships();
+  }
+
+  @override
+  void dispose() {
+    _service.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadRelationships({
+    bool refresh = false,
+  }) async {
+    if (refresh) {
+      setState(() {
+        _isRefreshing = true;
+      });
+    } else {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    }
+
+    try {
+      final response =
+          await _service.getMyRelationships();
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _response = response;
+        _errorMessage = null;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _errorMessage = error.message;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _errorMessage =
+            'Trainer relationships could not be loaded.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _isRefreshing = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _respond({
+    required TrainerRelationship relationship,
+    required bool accept,
+  }) async {
+    if (_updatingRelationshipId != null) {
+      return;
+    }
+
+    setState(() {
+      _updatingRelationshipId =
+          relationship.relationshipId;
+    });
+
+    try {
+      await _service.respondToRequest(
+        relationshipId:
+            relationship.relationshipId,
+        accept: accept,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      _showMessage(
+        accept
+            ? 'Boxer added successfully.'
+            : 'Trainer request declined.',
+      );
+
+      await _loadRelationships(refresh: true);
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+
+      _showMessage(error.message);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _updatingRelationshipId = null;
+        });
+      }
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: _buildBody(context),
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
+    if (_isLoading) {
+      return const _LoadingView();
+    }
+
+    if (_errorMessage != null &&
+        _response == null) {
+      return _ErrorView(
+        message: _errorMessage!,
+        onRetry: _loadRelationships,
+      );
+    }
+
+    final response = _response;
+
+    if (response == null) {
+      return const SizedBox.shrink();
+    }
+
+    final visiblePending = _isTrainer
+        ? response.incomingRequests
+        : response.outgoingRequests;
+
+    final hasContent = visiblePending.isNotEmpty ||
+        response.acceptedRelationships.isNotEmpty ||
+        response.declinedRelationships.isNotEmpty;
+
+    return RefreshIndicator(
+      onRefresh: () {
+        return _loadRelationships(refresh: true);
+      },
+      color: AppColors.primary,
+      child: ListView(
+        physics:
+            const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          20,
+          22,
+          20,
+          36,
+        ),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _isTrainer
+                      ? 'Boxer requests'
+                      : 'My trainer',
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineLarge,
+                ),
+              ),
+              if (_isRefreshing)
+                const SizedBox(
+                  width: 19,
+                  height: 19,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.primary,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          Text(
+            _isTrainer
+                ? 'Review boxers who want you in their corner.'
+                : 'Manage your trainer request and confirmed coaching relationship.',
+            style: Theme.of(context)
+                .textTheme
+                .bodyLarge
+                ?.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+          ),
+          const SizedBox(height: 28),
+          if (!hasContent)
+            _EmptyRelationshipsView(
+              isTrainer: _isTrainer,
+            )
+          else ...[
+            if (visiblePending.isNotEmpty) ...[
+              _SectionTitle(
+                title: _isTrainer
+                    ? 'Awaiting your response'
+                    : 'Pending request',
+                count: visiblePending.length,
+              ),
+              const SizedBox(height: 12),
+              ...visiblePending.map(
+                (relationship) => Padding(
+                  padding:
+                      const EdgeInsets.only(
+                    bottom: 12,
+                  ),
+                  child: _RelationshipCard(
+                    relationship: relationship,
+                    viewerIsTrainer: _isTrainer,
+                    showActions: _isTrainer,
+                    isUpdating:
+                        _updatingRelationshipId ==
+                            relationship
+                                .relationshipId,
+                    onAccept: () {
+                      _respond(
+                        relationship: relationship,
+                        accept: true,
+                      );
+                    },
+                    onDecline: () {
+                      _respond(
+                        relationship: relationship,
+                        accept: false,
+                      );
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+            ],
+            if (response
+                .acceptedRelationships
+                .isNotEmpty) ...[
+              _SectionTitle(
+                title: _isTrainer
+                    ? 'Active boxers'
+                    : 'Confirmed trainer',
+                count: response
+                    .acceptedRelationships.length,
+              ),
+              const SizedBox(height: 12),
+              ...response.acceptedRelationships.map(
+                (relationship) => Padding(
+                  padding:
+                      const EdgeInsets.only(
+                    bottom: 12,
+                  ),
+                  child: _RelationshipCard(
+                    relationship: relationship,
+                    viewerIsTrainer: _isTrainer,
+                    showActions: false,
+                    isUpdating: false,
+                    onAccept: null,
+                    onDecline: null,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+            ],
+            if (response
+                .declinedRelationships
+                .isNotEmpty) ...[
+              _SectionTitle(
+                title: 'Previous requests',
+                count: response
+                    .declinedRelationships.length,
+              ),
+              const SizedBox(height: 12),
+              ...response.declinedRelationships.map(
+                (relationship) => Padding(
+                  padding:
+                      const EdgeInsets.only(
+                    bottom: 12,
+                  ),
+                  child: _RelationshipCard(
+                    relationship: relationship,
+                    viewerIsTrainer: _isTrainer,
+                    showActions: false,
+                    isUpdating: false,
+                    onAccept: null,
+                    onDecline: null,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RelationshipCard extends StatelessWidget {
+  const _RelationshipCard({
+    required this.relationship,
+    required this.viewerIsTrainer,
+    required this.showActions,
+    required this.isUpdating,
+    required this.onAccept,
+    required this.onDecline,
+  });
+
+  final TrainerRelationship relationship;
+  final bool viewerIsTrainer;
+  final bool showActions;
+  final bool isUpdating;
+  final VoidCallback? onAccept;
+  final VoidCallback? onDecline;
+
+  @override
+  Widget build(BuildContext context) {
+    final displayName = viewerIsTrainer
+        ? relationship.boxer.displayName
+        : relationship.trainer.displayName;
+
+    final initials = viewerIsTrainer
+        ? relationship.boxer.initials
+        : relationship.trainer.initials;
+
+    final photoUrl = viewerIsTrainer
+        ? relationship.boxer.profilePhotoUrl
+        : relationship.trainer.profilePhotoUrl;
+
+    final location = viewerIsTrainer
+        ? relationship.boxer.location
+        : relationship.trainer.location;
+
+    final secondaryInformation = viewerIsTrainer
+        ? <String>[
+            relationship.boxer.weightClass,
+            relationship.boxer.boxingLevel,
+          ].where((value) => value.isNotEmpty).join(' • ')
+        : <String>[
+            if (relationship.trainer.gym.isNotEmpty)
+              relationship.trainer.gym,
+            if (relationship.trainer.yearsExperience >
+                0)
+              '${relationship.trainer.yearsExperience} years experience',
+          ].join(' • ');
+
+    return Container(
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: relationship.isAccepted
+              ? const Color(0xFFCFE3D7)
+              : AppColors.border,
+        ),
+      ),
+      child: Column(
+        children: [
+          Row(
+            crossAxisAlignment:
+                CrossAxisAlignment.start,
+            children: [
+              _RelationshipAvatar(
+                imageUrl: photoUrl,
+                initials: initials,
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment:
+                      CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            displayName,
+                            maxLines: 1,
+                            overflow:
+                                TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors
+                                  .textPrimary,
+                              fontSize: 15,
+                              fontWeight:
+                                  FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        _StatusBadge(
+                          status:
+                              relationship.status,
+                        ),
+                      ],
+                    ),
+                    if (secondaryInformation
+                        .isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        secondaryInformation,
+                        style: const TextStyle(
+                          color: AppColors
+                              .textSecondary,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
+                    if (location.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons
+                                .location_on_outlined,
+                            size: 14,
+                            color:
+                                AppColors.textMuted,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              location,
+                              maxLines: 1,
+                              overflow: TextOverflow
+                                  .ellipsis,
+                              style: const TextStyle(
+                                color: AppColors
+                                    .textMuted,
+                                fontSize: 10.8,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (showActions) ...[
+            const SizedBox(height: 17),
+            const Divider(height: 1),
+            const SizedBox(height: 15),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 43,
+                    child: OutlinedButton(
+                      onPressed: isUpdating
+                          ? null
+                          : onDecline,
+                      child: const Text('Decline'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 43,
+                    child: ElevatedButton(
+                      onPressed: isUpdating
+                          ? null
+                          : onAccept,
+                      child: isUpdating
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child:
+                                  CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color:
+                                    AppColors.white,
+                              ),
+                            )
+                          : const Text('Accept'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RelationshipAvatar extends StatelessWidget {
+  const _RelationshipAvatar({
+    required this.imageUrl,
+    required this.initials,
+  });
+
+  final String imageUrl;
+  final String initials;
+
+  @override
+  Widget build(BuildContext context) {
+    if (imageUrl.isNotEmpty) {
+      return ClipOval(
+        child: Image.network(
+          imageUrl,
+          width: 58,
+          height: 58,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) {
+            return _InitialsAvatar(
+              initials: initials,
+            );
+          },
+        ),
+      );
+    }
+
+    return _InitialsAvatar(
+      initials: initials,
+    );
+  }
+}
+
+class _InitialsAvatar extends StatelessWidget {
+  const _InitialsAvatar({
+    required this.initials,
+  });
+
+  final String initials;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 58,
+      height: 58,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        color: AppColors.accentBlue,
+        shape: BoxShape.circle,
+      ),
+      child: Text(
+        initials,
+        style: const TextStyle(
+          color: AppColors.primary,
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusBadge extends StatelessWidget {
+  const _StatusBadge({
+    required this.status,
+  });
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = status.toUpperCase();
+
+    Color background;
+    Color foreground;
+    String label;
+
+    switch (normalized) {
+      case 'ACCEPTED':
+        background = const Color(0xFFE1F3E8);
+        foreground = const Color(0xFF276B45);
+        label = 'Connected';
+
+      case 'DECLINED':
+        background = const Color(0xFFF1F1F3);
+        foreground = AppColors.textSecondary;
+        label = 'Declined';
+
+      default:
+        background = AppColors.accentCream;
+        foreground = const Color(0xFF8A651E);
+        label = 'Pending';
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 9,
+        vertical: 5,
+      ),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(100),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: foreground,
+          fontSize: 9.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle({
+    required this.title,
+    required this.count,
+  });
+
+  final String title;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: Theme.of(context)
+                .textTheme
+                .titleLarge
+                ?.copyWith(fontSize: 18),
+          ),
+        ),
+        Text(
+          '$count',
+          style: const TextStyle(
+            color: AppColors.textMuted,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EmptyRelationshipsView
+    extends StatelessWidget {
+  const _EmptyRelationshipsView({
+    required this.isTrainer,
+  });
+
+  final bool isTrainer;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        24,
+        42,
+        24,
+        42,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: AppColors.border,
+        ),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 68,
+            height: 68,
+            decoration: const BoxDecoration(
+              color: AppColors.background,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.handshake_outlined,
+              color: AppColors.primary,
+              size: 31,
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            isTrainer
+                ? 'No boxer requests'
+                : 'No trainer relationship yet',
+            textAlign: TextAlign.center,
+            style: Theme.of(context)
+                .textTheme
+                .titleLarge,
+          ),
+          const SizedBox(height: 9),
+          Text(
+            isTrainer
+                ? 'Requests from boxers who want you in their corner will appear here.'
+                : 'After you select a trainer, your request and relationship status will appear here.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context)
+                .textTheme
+                .bodyMedium
+                ?.copyWith(height: 1.5),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LoadingView extends StatelessWidget {
+  const _LoadingView();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: CircularProgressIndicator(
+        strokeWidth: 2.3,
+        color: AppColors.primary,
+      ),
+    );
+  }
+}
+
+class _ErrorView extends StatelessWidget {
+  const _ErrorView({
+    required this.message,
+    required this.onRetry,
+  });
+
+  final String message;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.error_outline_rounded,
+              size: 42,
+              color: AppColors.textMuted,
+            ),
+            const SizedBox(height: 15),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyLarge
+                  ?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: 140,
+              child: ElevatedButton(
+                onPressed: onRetry,
+                child: const Text('Try again'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
