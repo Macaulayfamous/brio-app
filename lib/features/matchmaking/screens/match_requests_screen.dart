@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:brio/core/localization/app_locale.dart';
 
 import '../../../core/constants/api_endpoints.dart';
 import '../../../core/network/api_client.dart';
@@ -7,9 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import 'match_request_detail_screen.dart';
 
 class MatchRequestsScreen extends StatefulWidget {
-  const MatchRequestsScreen({
-    super.key,
-  });
+  const MatchRequestsScreen({super.key});
 
   @override
   State<MatchRequestsScreen> createState() {
@@ -17,18 +16,14 @@ class MatchRequestsScreen extends StatefulWidget {
   }
 }
 
-class _MatchRequestsScreenState
-    extends State<MatchRequestsScreen> {
+class _MatchRequestsScreenState extends State<MatchRequestsScreen> {
   late final ApiClient _apiClient;
 
-  List<_MatchRequest> _receivedPending =
-      const <_MatchRequest>[];
+  List<_MatchRequest> _receivedPending = const <_MatchRequest>[];
 
-  List<_MatchRequest> _sentPending =
-      const <_MatchRequest>[];
+  List<_MatchRequest> _sentPending = const <_MatchRequest>[];
 
-  List<_MatchRequest> _previous =
-      const <_MatchRequest>[];
+  List<_MatchRequest> _previous = const <_MatchRequest>[];
 
   bool _isLoading = true;
   bool _isRefreshing = false;
@@ -51,14 +46,11 @@ class _MatchRequestsScreenState
   }
 
   Future<String> _requireIdToken() async {
-    final token =
-        await SessionService.getIdToken();
+    final token = await SessionService.getIdToken();
 
-    if (token == null ||
-        token.trim().isEmpty) {
+    if (token == null || token.trim().isEmpty) {
       throw const ApiException(
-        message:
-            'Your session has expired. Please sign in again.',
+        message: 'Your session has expired. Please sign in again.',
         statusCode: 401,
       );
     }
@@ -66,9 +58,7 @@ class _MatchRequestsScreenState
     return token.trim();
   }
 
-  Future<void> _loadRequests({
-    bool refresh = false,
-  }) async {
+  Future<void> _loadRequests({bool refresh = false}) async {
     if (refresh && mounted) {
       setState(() {
         _isRefreshing = true;
@@ -81,71 +71,47 @@ class _MatchRequestsScreenState
     }
 
     try {
-      final token =
-          await _requireIdToken();
+      final token = await _requireIdToken();
 
       final response = await _apiClient.get(
         ApiEndpoints.matchRequests,
         accessToken: token,
       );
 
-      final received = _readRequests(
-        response,
-        const [
-          'received',
-          'receivedRequests',
-          'incoming',
-          'incomingRequests',
-        ],
-        direction:
-            _RequestDirection.received,
-      );
+      final received = _readRequests(response, const [
+        'received',
+        'receivedRequests',
+        'incoming',
+        'incomingRequests',
+      ], direction: _RequestDirection.received);
 
-      final sent = _readRequests(
-        response,
-        const [
-          'sent',
-          'sentRequests',
-          'outgoing',
-          'outgoingRequests',
-        ],
-        direction:
-            _RequestDirection.sent,
-      );
+      final sent = _readRequests(response, const [
+        'sent',
+        'sentRequests',
+        'outgoing',
+        'outgoingRequests',
+      ], direction: _RequestDirection.sent);
 
       final receivedPending = received
-          .where(
-            (request) => request.isPending,
-          )
+          .where((request) => request.isPending)
           .toList();
 
-      final sentPending = sent
-          .where(
-            (request) => request.isPending,
-          )
-          .toList();
+      final sentPending = sent.where((request) => request.isActive).toList();
 
-      final previous = <_MatchRequest>[
-        ...received.where(
-          (request) => !request.isPending,
-        ),
-        ...sent.where(
-          (request) => !request.isPending,
-        ),
-      ]..sort(
-          (first, second) =>
-              second.createdDate.compareTo(
-            first.createdDate,
-          ),
-        );
+      final previous =
+          <_MatchRequest>[
+            ...received.where((request) => !request.isPending),
+            ...sent.where((request) => !request.isActive),
+          ]..sort(
+            (first, second) => second.createdDate.compareTo(first.createdDate),
+          );
 
       if (!mounted) {
         return;
       }
 
       setState(() {
-        _receivedPending =
-            receivedPending;
+        _receivedPending = receivedPending;
 
         _sentPending = sentPending;
         _previous = previous;
@@ -166,8 +132,7 @@ class _MatchRequestsScreenState
       }
 
       setState(() {
-        _errorMessage =
-            'Match requests could not be loaded.';
+        _errorMessage = 'Match requests could not be loaded.';
       });
     } finally {
       if (mounted) {
@@ -184,17 +149,12 @@ class _MatchRequestsScreenState
     List<String> keys, {
     required _RequestDirection direction,
   }) {
-    final containers =
-        <Map<String, dynamic>>[
-      response,
-    ];
+    final containers = <Map<String, dynamic>>[response];
 
     final data = response['data'];
 
     if (data is Map) {
-      containers.add(
-        Map<String, dynamic>.from(data),
-      );
+      containers.add(Map<String, dynamic>.from(data));
     }
 
     for (final container in containers) {
@@ -205,18 +165,12 @@ class _MatchRequestsScreenState
           return value
               .whereType<Map>()
               .map(
-                (item) =>
-                    _MatchRequest.fromJson(
-                  Map<String, dynamic>.from(
-                    item,
-                  ),
+                (item) => _MatchRequest.fromJson(
+                  Map<String, dynamic>.from(item),
                   direction: direction,
                 ),
               )
-              .where(
-                (request) => request
-                    .matchRequestId.isNotEmpty,
-              )
+              .where((request) => request.matchRequestId.isNotEmpty)
               .toList();
         }
       }
@@ -234,23 +188,18 @@ class _MatchRequestsScreenState
     }
 
     setState(() {
-      _updatingRequestId =
-          request.matchRequestId;
+      _updatingRequestId = request.matchRequestId;
     });
 
     try {
-      final token =
-          await _requireIdToken();
+      final token = await _requireIdToken();
 
       await _apiClient.put(
         ApiEndpoints.respondToMatchRequest,
         accessToken: token,
         body: <String, dynamic>{
-          'matchRequestId':
-              request.matchRequestId,
-          'action': accept
-              ? 'ACCEPTED'
-              : 'DECLINED',
+          'matchRequestId': request.matchRequestId,
+          'action': accept ? 'ACCEPTED' : 'DECLINED',
         },
       );
 
@@ -259,14 +208,10 @@ class _MatchRequestsScreenState
       }
 
       _showMessage(
-        accept
-            ? 'Match request accepted.'
-            : 'Match request declined.',
+        accept ? 'Match request accepted.' : 'Match request declined.',
       );
 
-      await _loadRequests(
-        refresh: true,
-      );
+      await _loadRequests(refresh: true);
     } on ApiException catch (error) {
       if (!mounted) {
         return;
@@ -278,9 +223,7 @@ class _MatchRequestsScreenState
         return;
       }
 
-      _showMessage(
-        'The request could not be updated.',
-      );
+      _showMessage('The request could not be updated.');
     } finally {
       if (mounted) {
         setState(() {
@@ -290,34 +233,24 @@ class _MatchRequestsScreenState
     }
   }
 
-  Future<void> _openDetails(
-    _MatchRequest request,
-  ) async {
+  Future<void> _openDetails(_MatchRequest request) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) {
-          return MatchRequestDetailScreen(
-            request: request.toDetailData(),
-          );
+          return MatchRequestDetailScreen(request: request.toDetailData());
         },
       ),
     );
 
     if (mounted) {
-      await _loadRequests(
-        refresh: true,
-      );
+      await _loadRequests(refresh: true);
     }
   }
 
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-        ),
-      );
+      ..showSnackBar(SnackBar(content: BrioText(message)));
   }
 
   @override
@@ -326,7 +259,7 @@ class _MatchRequestsScreenState
       return const Center(
         child: CircularProgressIndicator(
           strokeWidth: 2.3,
-          color: AppColors.gold,
+          color: AppColors.primary,
         ),
       );
     }
@@ -335,10 +268,7 @@ class _MatchRequestsScreenState
         _receivedPending.isEmpty &&
         _sentPending.isEmpty &&
         _previous.isEmpty) {
-      return _ErrorState(
-        message: _errorMessage!,
-        onRetry: _loadRequests,
-      );
+      return _ErrorState(message: _errorMessage!, onRetry: _loadRequests);
     }
 
     final hasRequests =
@@ -348,32 +278,22 @@ class _MatchRequestsScreenState
 
     return RefreshIndicator(
       onRefresh: () {
-        return _loadRequests(
-          refresh: true,
-        );
+        return _loadRequests(refresh: true);
       },
-      color: AppColors.gold,
+      color: AppColors.primary,
       child: ListView(
-        physics:
-            const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          34,
-        ),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 34),
         children: [
           if (_isRefreshing)
             const Align(
-              alignment:
-                  Alignment.centerRight,
+              alignment: Alignment.centerRight,
               child: SizedBox(
                 width: 18,
                 height: 18,
-                child:
-                    CircularProgressIndicator(
+                child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: AppColors.gold,
+                  color: AppColors.primary,
                 ),
               ),
             ),
@@ -381,39 +301,23 @@ class _MatchRequestsScreenState
             const _EmptyRequestsState()
           else ...[
             if (_receivedPending.isNotEmpty) ...[
-              _SectionTitle(
-                title: 'Received',
-                count:
-                    _receivedPending.length,
-              ),
+              _SectionTitle(title: 'Received', count: _receivedPending.length),
               const SizedBox(height: 12),
               ..._receivedPending.map(
                 (request) => Padding(
-                  padding:
-                      const EdgeInsets.only(
-                    bottom: 12,
-                  ),
+                  padding: const EdgeInsets.only(bottom: 12),
                   child: _MatchRequestCard(
                     request: request,
                     showActions: true,
-                    isUpdating:
-                        _updatingRequestId ==
-                            request
-                                .matchRequestId,
+                    isUpdating: _updatingRequestId == request.matchRequestId,
                     onTap: () {
                       _openDetails(request);
                     },
                     onAccept: () {
-                      _respond(
-                        request: request,
-                        accept: true,
-                      );
+                      _respond(request: request, accept: true);
                     },
                     onDecline: () {
-                      _respond(
-                        request: request,
-                        accept: false,
-                      );
+                      _respond(request: request, accept: false);
                     },
                   ),
                 ),
@@ -421,18 +325,11 @@ class _MatchRequestsScreenState
               const SizedBox(height: 20),
             ],
             if (_sentPending.isNotEmpty) ...[
-              _SectionTitle(
-                title: 'Sent',
-                count:
-                    _sentPending.length,
-              ),
+              _SectionTitle(title: 'Sent', count: _sentPending.length),
               const SizedBox(height: 12),
               ..._sentPending.map(
                 (request) => Padding(
-                  padding:
-                      const EdgeInsets.only(
-                    bottom: 12,
-                  ),
+                  padding: const EdgeInsets.only(bottom: 12),
                   child: _MatchRequestCard(
                     request: request,
                     showActions: false,
@@ -448,17 +345,11 @@ class _MatchRequestsScreenState
               const SizedBox(height: 20),
             ],
             if (_previous.isNotEmpty) ...[
-              _SectionTitle(
-                title: 'Previous',
-                count: _previous.length,
-              ),
+              _SectionTitle(title: 'Previous', count: _previous.length),
               const SizedBox(height: 12),
               ..._previous.map(
                 (request) => Padding(
-                  padding:
-                      const EdgeInsets.only(
-                    bottom: 12,
-                  ),
+                  padding: const EdgeInsets.only(bottom: 12),
                   child: _MatchRequestCard(
                     request: request,
                     showActions: false,
@@ -503,118 +394,88 @@ class _MatchRequestCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius:
-            BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         child: Ink(
-          padding: const EdgeInsets.all(17),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppColors.background,
-            borderRadius:
-                BorderRadius.circular(14),
+            color: AppColors.white,
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: request.isAccepted
                   ? const Color(0xFFCFE3D7)
-                  : AppColors.border,
+                  : AppColors.divider,
             ),
           ),
           child: Column(
             children: [
               Row(
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _RequestAvatar(
-                    request: request,
-                  ),
+                  _RequestAvatar(request: request),
                   const SizedBox(width: 13),
                   Expanded(
                     child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
                             Expanded(
-                              child: Text(
+                              child: BrioText(
                                 request.displayName,
                                 maxLines: 1,
-                                overflow:
-                                    TextOverflow.ellipsis,
-                                style:
-                                    const TextStyle(
-                                  color: AppColors
-                                      .textPrimary,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppColors.textPrimary,
                                   fontSize: 15,
-                                  fontWeight:
-                                      FontWeight.w700,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
-                            _StatusBadge(
-                              status:
-                                  request.status,
-                            ),
+                            _StatusBadge(status: request.status),
                           ],
                         ),
-                        if (request
-                                .fullName.isNotEmpty &&
-                            request.fullName !=
-                                request
-                                    .displayName) ...[
+                        if (request.fullName.isNotEmpty &&
+                            request.fullName != request.displayName) ...[
                           const SizedBox(height: 4),
-                          Text(
+                          BrioText(
                             request.fullName,
                             maxLines: 1,
-                            overflow:
-                                TextOverflow.ellipsis,
-                            style:
-                                const TextStyle(
-                              color: AppColors
-                                  .textSecondary,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
                               fontSize: 11,
                             ),
                           ),
                         ],
                         if (request.details.isNotEmpty) ...[
                           const SizedBox(height: 6),
-                          Text(
+                          BrioText(
                             request.details,
                             maxLines: 1,
-                            overflow:
-                                TextOverflow.ellipsis,
-                            style:
-                                const TextStyle(
-                              color: AppColors
-                                  .textSecondary,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
                               fontSize: 11.5,
                             ),
                           ),
                         ],
-                        if (request
-                            .location.isNotEmpty) ...[
+                        if (request.location.isNotEmpty) ...[
                           const SizedBox(height: 7),
                           Row(
                             children: [
                               const Icon(
-                                Icons
-                                    .location_on_outlined,
+                                Icons.location_on_outlined,
                                 size: 14,
-                                color: AppColors
-                                    .textMuted,
+                                color: AppColors.textMuted,
                               ),
-                              const SizedBox(
-                                width: 4,
-                              ),
+                              const SizedBox(width: 4),
                               Expanded(
-                                child: Text(
+                                child: BrioText(
                                   request.location,
                                   maxLines: 1,
-                                  overflow:
-                                      TextOverflow.ellipsis,
-                                  style:
-                                      const TextStyle(
-                                    color: AppColors
-                                        .textMuted,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.textMuted,
                                     fontSize: 10.8,
                                   ),
                                 ),
@@ -633,25 +494,56 @@ class _MatchRequestCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (request.proposalSummary.isNotEmpty) ...[
+                const SizedBox(height: 15),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(13),
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.calendar_month_outlined,
+                        size: 17,
+                        color: AppColors.goldDark,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: BrioText(
+                          request.proposalSummary,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.goldDark,
+                            fontSize: 11.5,
+                            height: 1.4,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               if (request.message.isNotEmpty) ...[
                 const SizedBox(height: 15),
                 Container(
                   width: double.infinity,
-                  padding:
-                      const EdgeInsets.all(13),
+                  padding: const EdgeInsets.all(13),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius:
-                        BorderRadius.circular(9),
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Text(
+                  child: BrioText(
                     request.message,
                     maxLines: 2,
-                    overflow:
-                        TextOverflow.ellipsis,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: AppColors
-                          .textSecondary,
+                      color: AppColors.textSecondary,
                       fontSize: 11.5,
                       height: 1.45,
                     ),
@@ -668,12 +560,8 @@ class _MatchRequestCard extends StatelessWidget {
                       child: SizedBox(
                         height: 43,
                         child: OutlinedButton(
-                          onPressed: isUpdating
-                              ? null
-                              : onDecline,
-                          child: const Text(
-                            'Decline',
-                          ),
+                          onPressed: isUpdating ? null : onDecline,
+                          child: const BrioText('Decline'),
                         ),
                       ),
                     ),
@@ -682,23 +570,17 @@ class _MatchRequestCard extends StatelessWidget {
                       child: SizedBox(
                         height: 43,
                         child: ElevatedButton(
-                          onPressed: isUpdating
-                              ? null
-                              : onAccept,
+                          onPressed: isUpdating ? null : onAccept,
                           child: isUpdating
                               ? const SizedBox(
                                   width: 18,
                                   height: 18,
-                                  child:
-                                      CircularProgressIndicator(
+                                  child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: AppColors
-                                        .gold,
+                                    color: AppColors.white,
                                   ),
                                 )
-                              : const Text(
-                                  'Accept',
-                                ),
+                              : const BrioText('Accept'),
                         ),
                       ),
                     ),
@@ -714,9 +596,7 @@ class _MatchRequestCard extends StatelessWidget {
 }
 
 class _RequestAvatar extends StatelessWidget {
-  const _RequestAvatar({
-    required this.request,
-  });
+  const _RequestAvatar({required this.request});
 
   final _MatchRequest request;
 
@@ -726,42 +606,36 @@ class _RequestAvatar extends StatelessWidget {
       return ClipOval(
         child: Image.network(
           request.profilePhotoUrl,
-          width: 58,
-          height: 58,
+          width: 48,
+          height: 48,
           fit: BoxFit.cover,
           errorBuilder: (_, __, ___) {
-            return _InitialsAvatar(
-              initials: request.initials,
-            );
+            return _InitialsAvatar(initials: request.initials);
           },
         ),
       );
     }
 
-    return _InitialsAvatar(
-      initials: request.initials,
-    );
+    return _InitialsAvatar(initials: request.initials);
   }
 }
 
 class _InitialsAvatar extends StatelessWidget {
-  const _InitialsAvatar({
-    required this.initials,
-  });
+  const _InitialsAvatar({required this.initials});
 
   final String initials;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 58,
-      height: 58,
+      width: 48,
+      height: 48,
       alignment: Alignment.center,
       decoration: const BoxDecoration(
         color: AppColors.accentBlue,
         shape: BoxShape.circle,
       ),
-      child: Text(
+      child: BrioText(
         initials,
         style: const TextStyle(
           color: AppColors.primary,
@@ -774,58 +648,57 @@ class _InitialsAvatar extends StatelessWidget {
 }
 
 class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({
-    required this.status,
-  });
+  const _StatusBadge({required this.status});
 
   final String status;
 
   @override
   Widget build(BuildContext context) {
-    final normalized =
-        status.toUpperCase();
+    final normalized = status.toUpperCase();
 
     final Color background;
     final Color foreground;
     final String label;
 
-    if (normalized == 'ACCEPTED') {
-      background =
-          const Color(0xFFE1F3E8);
+    if (normalized == 'MATCH_READY') {
+      background = const Color(0xFFE1F3E8);
 
-      foreground =
-          const Color(0xFF276B45);
+      foreground = const Color(0xFF276B45);
 
-      label = 'Accepted';
-    } else if (normalized == 'DECLINED') {
-      background =
-          const Color(0xFFF0F0F2);
+      label = 'Match ready';
+    } else if (normalized == 'DECLINED' ||
+        normalized == 'TRAINER_DECLINED' ||
+        normalized == 'CANCELLED') {
+      background = const Color(0xFFF0F0F2);
 
-      foreground =
-          AppColors.textSecondary;
+      foreground = AppColors.textSecondary;
 
-      label = 'Declined';
+      label = _friendlyStatus(normalized);
+    } else if (normalized == 'PENDING_TRAINER_APPROVAL') {
+      background = AppColors.goldSoft;
+      foreground = AppColors.goldDark;
+      label = 'Trainer review';
+    } else if (normalized == 'TRAINER_CHANGES_REQUESTED') {
+      background = AppColors.goldSoft;
+      foreground = AppColors.goldDark;
+      label = 'Changes requested';
     } else {
-      background =
-          AppColors.goldSoft;
+      background = AppColors.goldSoft;
 
-      foreground =
-          AppColors.goldDark;
+      foreground = AppColors.goldDark;
 
-      label = 'Pending';
+      label = normalized == 'PENDING'
+          ? 'Pending opponent'
+          : _friendlyStatus(normalized);
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 9,
-        vertical: 5,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
         color: background,
-        borderRadius:
-            BorderRadius.circular(100),
+        borderRadius: BorderRadius.circular(100),
       ),
-      child: Text(
+      child: BrioText(
         label,
         style: TextStyle(
           color: foreground,
@@ -838,10 +711,7 @@ class _StatusBadge extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({
-    required this.title,
-    required this.count,
-  });
+  const _SectionTitle({required this.title, required this.count});
 
   final String title;
   final int count;
@@ -851,22 +721,26 @@ class _SectionTitle extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: Text(
+          child: BrioText(
             title,
-            style: Theme.of(context)
-                .textTheme
-                .titleLarge
-                ?.copyWith(
-                  fontSize: 18,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontSize: 16),
           ),
         ),
-        Text(
-          '$count',
-          style: const TextStyle(
-            color: AppColors.textMuted,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          decoration: BoxDecoration(
+            color: AppColors.primarySoft,
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: BrioText(
+            '$count',
+            style: const TextStyle(
+              color: AppColors.primary,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ],
@@ -880,9 +754,7 @@ class _EmptyRequestsState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(
-        top: 70,
-      ),
+      padding: const EdgeInsets.only(top: 70),
       child: Column(
         children: [
           const Icon(
@@ -891,20 +763,15 @@ class _EmptyRequestsState extends StatelessWidget {
             size: 44,
           ),
           const SizedBox(height: 18),
-          Text(
+          BrioText(
             'No match requests',
-            style: Theme.of(context)
-                .textTheme
-                .titleLarge,
+            style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 8),
-          const Text(
+          const BrioText(
             'Your sent and received requests will appear here.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color:
-                  AppColors.textSecondary,
-            ),
+            style: TextStyle(color: AppColors.textSecondary),
           ),
         ],
       ),
@@ -913,10 +780,7 @@ class _EmptyRequestsState extends StatelessWidget {
 }
 
 class _ErrorState extends StatelessWidget {
-  const _ErrorState({
-    required this.message,
-    required this.onRetry,
-  });
+  const _ErrorState({required this.message, required this.onRetry});
 
   final String message;
   final Future<void> Function() onRetry;
@@ -935,16 +799,11 @@ class _ErrorState extends StatelessWidget {
               color: AppColors.textMuted,
             ),
             const SizedBox(height: 15),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-            ),
+            BrioText(message, textAlign: TextAlign.center),
             const SizedBox(height: 20),
             ElevatedButton(
               onPressed: onRetry,
-              child: const Text(
-                'Try again',
-              ),
+              child: const BrioText('Try again'),
             ),
           ],
         ),
@@ -953,10 +812,7 @@ class _ErrorState extends StatelessWidget {
   }
 }
 
-enum _RequestDirection {
-  received,
-  sent,
-}
+enum _RequestDirection { received, sent }
 
 class _MatchRequest {
   const _MatchRequest({
@@ -968,6 +824,18 @@ class _MatchRequest {
     required this.message,
     required this.createdAt,
     required this.respondedAt,
+    required this.matchType,
+    required this.proposedDate,
+    required this.proposedTime,
+    required this.proposedVenue,
+    required this.city,
+    required this.state,
+    required this.numberOfRounds,
+    required this.roundDurationSeconds,
+    required this.restDurationSeconds,
+    required this.sparringPrice,
+    required this.currency,
+    required this.trainerApprovals,
   });
 
   final String matchRequestId;
@@ -981,19 +849,37 @@ class _MatchRequest {
   final String createdAt;
   final String respondedAt;
 
+  final String matchType;
+  final String proposedDate;
+  final String proposedTime;
+  final String proposedVenue;
+  final String city;
+  final String state;
+  final int numberOfRounds;
+  final int roundDurationSeconds;
+  final int restDurationSeconds;
+  final double sparringPrice;
+  final String currency;
+  final List<_TrainerApprovalSnapshot> trainerApprovals;
+
   bool get isPending {
     return status == 'PENDING';
   }
 
   bool get isAccepted {
-    return status == 'ACCEPTED';
+    return status == 'MATCH_READY';
+  }
+
+  bool get isActive {
+    return <String>{
+      'PENDING',
+      'PENDING_TRAINER_APPROVAL',
+      'TRAINER_CHANGES_REQUESTED',
+    }.contains(status);
   }
 
   _BoxerSnapshot get otherBoxer {
-    return direction ==
-            _RequestDirection.received
-        ? challenger
-        : defender;
+    return direction == _RequestDirection.received ? challenger : defender;
   }
 
   String get displayName {
@@ -1017,36 +903,56 @@ class _MatchRequest {
       otherBoxer.weightClass,
       otherBoxer.boxingLevel,
       otherBoxer.record,
-    ].where(
-      (value) => value.isNotEmpty,
-    ).join(' • ');
+    ].where((value) => value.isNotEmpty).join(' • ');
   }
 
   String get initials {
     return otherBoxer.initials;
   }
 
+  String get proposalSummary {
+    final schedule = <String>[
+      proposedDate,
+      proposedTime,
+    ].where((value) => value.isNotEmpty).join(' • ');
+
+    return <String>[
+      _friendlyStatus(matchType),
+      schedule,
+      proposedVenue,
+      if (numberOfRounds > 0) '$numberOfRounds rounds',
+    ].where((value) => value.isNotEmpty).join(' • ');
+  }
+
   DateTime get createdDate {
     return DateTime.tryParse(createdAt) ??
-        DateTime.fromMillisecondsSinceEpoch(
-          0,
-        );
+        DateTime.fromMillisecondsSinceEpoch(0);
   }
 
   MatchRequestDetailData toDetailData() {
     return MatchRequestDetailData(
       matchRequestId: matchRequestId,
       status: status,
-      direction: direction ==
-              _RequestDirection.received
-          ? 'RECEIVED'
-          : 'SENT',
-      challenger:
-          challenger.toDetailData(),
+      direction: direction == _RequestDirection.received ? 'RECEIVED' : 'SENT',
+      challenger: challenger.toDetailData(),
       defender: defender.toDetailData(),
       message: message,
       createdAt: createdAt,
       respondedAt: respondedAt,
+      matchType: matchType,
+      proposedDate: proposedDate,
+      proposedTime: proposedTime,
+      proposedVenue: proposedVenue,
+      city: city,
+      state: state,
+      numberOfRounds: numberOfRounds,
+      roundDurationSeconds: roundDurationSeconds,
+      restDurationSeconds: restDurationSeconds,
+      sparringPrice: sparringPrice,
+      currency: currency,
+      trainerApprovals: trainerApprovals
+          .map((approval) => approval.toDetailData())
+          .toList(),
     );
   }
 
@@ -1055,38 +961,85 @@ class _MatchRequest {
     required _RequestDirection direction,
   }) {
     return _MatchRequest(
-      matchRequestId: _stringValue(
-        json['matchRequestId'] ??
-            json['id'],
-      ),
-      status: _stringValue(
-        json['status'],
-        fallback: 'PENDING',
-      ).toUpperCase(),
+      matchRequestId: _stringValue(json['matchRequestId'] ?? json['id']),
+      status: _stringValue(json['status'], fallback: 'PENDING').toUpperCase(),
       direction: direction,
-      challenger:
-          _BoxerSnapshot.fromJson(
-        _mapValue(
-          json['challenger'],
-        ),
-      ),
-      defender:
-          _BoxerSnapshot.fromJson(
-        _mapValue(
-          json['defender'],
-        ),
-      ),
-      message: _stringValue(
-        json['message'],
-      ),
-      createdAt: _stringValue(
-        json['createdAt'],
-      ),
-      respondedAt: _stringValue(
-        json['respondedAt'],
-      ),
+      challenger: _BoxerSnapshot.fromJson(_mapValue(json['challenger'])),
+      defender: _BoxerSnapshot.fromJson(_mapValue(json['defender'])),
+      message: _stringValue(json['message']),
+      createdAt: _stringValue(json['createdAt']),
+      respondedAt: _stringValue(json['respondedAt']),
+      matchType: _stringValue(json['matchType']),
+      proposedDate: _stringValue(json['proposedDate']),
+      proposedTime: _stringValue(json['proposedTime']),
+      proposedVenue: _stringValue(json['proposedVenue']),
+      city: _stringValue(json['city']),
+      state: _stringValue(json['state']),
+      numberOfRounds: _intValue(json['numberOfRounds']),
+      roundDurationSeconds: _intValue(json['roundDurationSeconds']),
+      restDurationSeconds: _intValue(json['restDurationSeconds']),
+      sparringPrice: _doubleValue(json['sparringPrice']),
+      currency: _stringValue(json['currency'], fallback: 'MXN').toUpperCase(),
+      trainerApprovals: _trainerApprovalList(json['trainerApprovals']),
     );
   }
+}
+
+class _TrainerApprovalSnapshot {
+  const _TrainerApprovalSnapshot({
+    required this.trainerUserId,
+    required this.boxerUserId,
+    required this.boxerSide,
+    required this.status,
+    required this.responseMessage,
+    required this.respondedAt,
+  });
+
+  final String trainerUserId;
+  final String boxerUserId;
+  final String boxerSide;
+  final String status;
+  final String responseMessage;
+  final String respondedAt;
+
+  MatchTrainerApprovalData toDetailData() {
+    return MatchTrainerApprovalData(
+      trainerUserId: trainerUserId,
+      boxerUserId: boxerUserId,
+      boxerSide: boxerSide,
+      status: status,
+      responseMessage: responseMessage,
+      respondedAt: respondedAt,
+    );
+  }
+
+  factory _TrainerApprovalSnapshot.fromJson(Map<String, dynamic> json) {
+    return _TrainerApprovalSnapshot(
+      trainerUserId: _stringValue(json['trainerUserId']),
+      boxerUserId: _stringValue(json['boxerUserId']),
+      boxerSide: _stringValue(json['boxerSide']),
+      status: _stringValue(json['status'], fallback: 'PENDING').toUpperCase(),
+      responseMessage: _stringValue(
+        json['responseMessage'] ??
+            _mapValue(json['suggestedChanges'])['message'],
+      ),
+      respondedAt: _stringValue(json['respondedAt']),
+    );
+  }
+}
+
+List<_TrainerApprovalSnapshot> _trainerApprovalList(dynamic value) {
+  if (value is! List) {
+    return const <_TrainerApprovalSnapshot>[];
+  }
+
+  return value
+      .whereType<Map>()
+      .map(
+        (item) =>
+            _TrainerApprovalSnapshot.fromJson(Map<String, dynamic>.from(item)),
+      )
+      .toList();
 }
 
 class _BoxerSnapshot {
@@ -1152,9 +1105,7 @@ class _BoxerSnapshot {
       city,
       state,
       country,
-    ].where(
-      (value) => value.isNotEmpty,
-    ).join(', ');
+    ].where((value) => value.isNotEmpty).join(', ');
   }
 
   String get record {
@@ -1165,9 +1116,7 @@ class _BoxerSnapshot {
     final parts = displayName
         .trim()
         .split(RegExp(r'\s+'))
-        .where(
-          (part) => part.isNotEmpty,
-        )
+        .where((part) => part.isNotEmpty)
         .toList();
 
     if (parts.isEmpty) {
@@ -1175,9 +1124,7 @@ class _BoxerSnapshot {
     }
 
     if (parts.length == 1) {
-      return parts.first
-          .substring(0, 1)
-          .toUpperCase();
+      return parts.first.substring(0, 1).toUpperCase();
     }
 
     return '${parts.first.substring(0, 1)}'
@@ -1199,8 +1146,7 @@ class _BoxerSnapshot {
       city: city,
       state: state,
       country: country,
-      profilePhotoUrl:
-          profilePhotoUrl,
+      profilePhotoUrl: profilePhotoUrl,
       fights: fights,
       wins: wins,
       losses: losses,
@@ -1209,99 +1155,48 @@ class _BoxerSnapshot {
     );
   }
 
-  factory _BoxerSnapshot.fromJson(
-    Map<String, dynamic> json,
-  ) {
-    final record = _mapValue(
-      json['record'],
-    );
+  factory _BoxerSnapshot.fromJson(Map<String, dynamic> json) {
+    final record = _mapValue(json['record']);
 
     return _BoxerSnapshot(
-      userId: _stringValue(
-        json['userId'],
-      ),
-      fullName: _stringValue(
-        json['fullName'],
-      ),
-      ringName: _stringValue(
-        json['ringName'],
-      ),
-      age: _intValue(
-        json['age'],
-      ),
-      ageDivision: _stringValue(
-        json['ageDivision'],
-      ),
-      weight: _doubleValue(
-        json['weight'],
-      ),
-      weightClass: _stringValue(
-        json['weightClass'],
-      ),
-      boxingLevel: _stringValue(
-        json['boxingLevel'],
-      ),
-      gym: _stringValue(
-        json['gym'],
-      ),
-      city: _stringValue(
-        json['city'],
-      ),
-      state: _stringValue(
-        json['state'],
-      ),
-      country: _stringValue(
-        json['country'],
-      ),
-      profilePhotoUrl:
-          _stringValue(
-        json['profilePhotoUrl'],
-      ),
-      fights: _intValue(
-        record['fights'],
-      ),
-      wins: _intValue(
-        record['wins'],
-      ),
-      losses: _intValue(
-        record['losses'],
-      ),
-      draws: _intValue(
-        record['draws'],
-      ),
-      kos: _intValue(
-        record['kos'],
-      ),
+      userId: _stringValue(json['userId']),
+      fullName: _stringValue(json['fullName']),
+      ringName: _stringValue(json['ringName']),
+      age: _intValue(json['age']),
+      ageDivision: _stringValue(json['ageDivision']),
+      weight: _doubleValue(json['weight']),
+      weightClass: _stringValue(json['weightClass']),
+      boxingLevel: _stringValue(json['boxingLevel']),
+      gym: _stringValue(json['gym']),
+      city: _stringValue(json['city']),
+      state: _stringValue(json['state']),
+      country: _stringValue(json['country']),
+      profilePhotoUrl: _stringValue(json['profilePhotoUrl']),
+      fights: _intValue(record['fights']),
+      wins: _intValue(record['wins']),
+      losses: _intValue(record['losses']),
+      draws: _intValue(record['draws']),
+      kos: _intValue(record['kos']),
     );
   }
 }
 
-Map<String, dynamic> _mapValue(
-  dynamic value,
-) {
+Map<String, dynamic> _mapValue(dynamic value) {
   if (value is Map<String, dynamic>) {
     return value;
   }
 
   if (value is Map) {
-    return Map<String, dynamic>.from(
-      value,
-    );
+    return Map<String, dynamic>.from(value);
   }
 
   return <String, dynamic>{};
 }
 
-String _stringValue(
-  dynamic value, {
-  String fallback = '',
-}) {
-  final result =
-      value?.toString().trim() ?? '';
+String _stringValue(dynamic value, {String fallback = ''}) {
+  final result = value?.toString().trim() ?? '';
 
-  return result.isEmpty
-      ? fallback
-      : result;
+  return result.isEmpty ? fallback : result;
 }
 
 int _intValue(dynamic value) {
@@ -1313,10 +1208,7 @@ int _intValue(dynamic value) {
     return value.round();
   }
 
-  return int.tryParse(
-        value?.toString().trim() ?? '',
-      ) ??
-      0;
+  return int.tryParse(value?.toString().trim() ?? '') ?? 0;
 }
 
 double _doubleValue(dynamic value) {
@@ -1328,16 +1220,24 @@ double _doubleValue(dynamic value) {
     return value.toDouble();
   }
 
-  final parsed = value
-      ?.toString()
-      .replaceAll(
-        RegExp(r'[^0-9.-]'),
-        '',
-      )
-      .trim();
+  final parsed = value?.toString().replaceAll(RegExp(r'[^0-9.-]'), '').trim();
 
-  return double.tryParse(
-        parsed ?? '',
-      ) ??
-      0;
+  return double.tryParse(parsed ?? '') ?? 0;
+}
+
+String _friendlyStatus(String value) {
+  final normalized = value.trim().replaceAll('_', ' ').toLowerCase();
+
+  if (normalized.isEmpty) {
+    return '';
+  }
+
+  return normalized
+      .split(RegExp(r'\s+'))
+      .map(
+        (word) => word.isEmpty
+            ? word
+            : '${word[0].toUpperCase()}${word.substring(1)}',
+      )
+      .join(' ');
 }

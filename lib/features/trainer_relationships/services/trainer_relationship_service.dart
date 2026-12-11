@@ -4,72 +4,150 @@ import '../../../core/services/session_service.dart';
 import '../models/trainer_relationship.dart';
 
 class TrainerRelationshipService {
-  TrainerRelationshipService({
-    ApiClient? apiClient,
-  }) : _apiClient = apiClient ?? ApiClient();
+  TrainerRelationshipService({ApiClient? apiClient})
+    : _apiClient = apiClient ?? ApiClient();
 
   final ApiClient _apiClient;
 
-  Future<TrainerRelationshipsResponse>
-      getMyRelationships() async {
+  Future<TrainerRelationshipsResponse> getMyRelationships() async {
     final idToken = await _requireIdToken();
 
     final response = await _apiClient.get(
       ApiEndpoints.trainerRelationships,
+
       accessToken: idToken,
     );
 
-    return TrainerRelationshipsResponse.fromJson(
-      response,
-    );
+    final data = _extractData(response);
+
+    return TrainerRelationshipsResponse.fromJson(data);
   }
 
-  Future<TrainerRelationship>
-      requestTrainer({
+  Future<TrainerRelationship> requestTrainer({
     required String trainerUserId,
   }) async {
     final idToken = await _requireIdToken();
 
+    final normalizedTrainerUserId = trainerUserId.trim();
+
+    if (normalizedTrainerUserId.isEmpty) {
+      throw const ApiException(message: 'Trainer user ID is required.');
+    }
+
     final response = await _apiClient.post(
       ApiEndpoints.trainerRelationships,
+
       accessToken: idToken,
-      body: <String, dynamic>{
-        'trainerUserId': trainerUserId.trim(),
-      },
+
+      body: <String, dynamic>{'trainerUserId': normalizedTrainerUserId},
     );
 
-    final relationship = _extractRelationship(
-      response,
-    );
-
-    return TrainerRelationship.fromJson(
-      relationship,
-    );
+    return _relationshipFromResponse(response);
   }
 
-  Future<TrainerRelationship>
-      respondToRequest({
+  Future<TrainerRelationship> respondToRequest({
     required String relationshipId,
     required bool accept,
   }) async {
     final idToken = await _requireIdToken();
 
+    final normalizedRelationshipId = relationshipId.trim();
+
+    if (normalizedRelationshipId.isEmpty) {
+      throw const ApiException(message: 'Relationship ID is required.');
+    }
+
     final response = await _apiClient.put(
       ApiEndpoints.respondToTrainerRelationship,
+
       accessToken: idToken,
+
       body: <String, dynamic>{
-        'relationshipId': relationshipId.trim(),
+        'relationshipId': normalizedRelationshipId,
+
         'action': accept ? 'ACCEPTED' : 'DECLINED',
       },
     );
 
-    final relationship = _extractRelationship(
-      response,
+    return _relationshipFromResponse(response);
+  }
+
+  /*
+   * The boxer can cancel a pending
+   * trainer request.
+   */
+  Future<TrainerRelationship> cancelRequest({
+    required String relationshipId,
+    String reason = '',
+  }) async {
+    final idToken = await _requireIdToken();
+
+    final normalizedRelationshipId = relationshipId.trim();
+
+    final normalizedReason = reason.trim();
+
+    if (normalizedRelationshipId.isEmpty) {
+      throw const ApiException(message: 'Relationship ID is required.');
+    }
+
+    if (normalizedReason.length > 300) {
+      throw const ApiException(
+        message: 'Cancellation reason cannot exceed 300 characters.',
+      );
+    }
+
+    final response = await _apiClient.put(
+      ApiEndpoints.cancelTrainerRelationship,
+
+      accessToken: idToken,
+
+      body: <String, dynamic>{
+        'relationshipId': normalizedRelationshipId,
+
+        if (normalizedReason.isNotEmpty) 'reason': normalizedReason,
+      },
     );
 
-    return TrainerRelationship.fromJson(
-      relationship,
+    return _relationshipFromResponse(response);
+  }
+
+  /*
+   * Either the boxer or trainer can end
+   * an accepted relationship.
+   */
+  Future<TrainerRelationship> disconnectRelationship({
+    required String relationshipId,
+    String reason = '',
+  }) async {
+    final idToken = await _requireIdToken();
+
+    final normalizedRelationshipId = relationshipId.trim();
+
+    final normalizedReason = reason.trim();
+
+    if (normalizedRelationshipId.isEmpty) {
+      throw const ApiException(message: 'Relationship ID is required.');
+    }
+
+    if (normalizedReason.length > 300) {
+      throw const ApiException(
+        message: 'Disconnection reason cannot exceed 300 characters.',
+      );
+    }
+
+    final response = await _apiClient.put(
+      ApiEndpoints.disconnectTrainerRelationship,
+
+      accessToken: idToken,
+
+      body: <String, dynamic>{
+        'relationshipId': normalizedRelationshipId,
+
+        if (normalizedReason.isNotEmpty) 'reason': normalizedReason,
+      },
     );
+
+    return _relationshipFromResponse(response);
   }
 
   Future<String> _requireIdToken() async {
@@ -77,8 +155,8 @@ class TrainerRelationshipService {
 
     if (idToken == null || idToken.trim().isEmpty) {
       throw const ApiException(
-        message:
-            'Your session has expired. Please sign in again.',
+        message: 'Your session has expired. Please sign in again.',
+
         statusCode: 401,
       );
     }
@@ -86,38 +164,54 @@ class TrainerRelationshipService {
     return idToken.trim();
   }
 
-  Map<String, dynamic> _extractRelationship(
-    Map<String, dynamic> response,
-  ) {
-    final relationship = response['relationship'];
+  TrainerRelationship _relationshipFromResponse(Map<String, dynamic> response) {
+    final relationship = _extractRelationship(response);
 
-    if (relationship is Map<String, dynamic>) {
-      return relationship;
+    return TrainerRelationship.fromJson(relationship);
+  }
+
+  Map<String, dynamic> _extractRelationship(Map<String, dynamic> response) {
+    final directRelationship = response['relationship'];
+
+    if (directRelationship is Map<String, dynamic>) {
+      return directRelationship;
     }
 
-    if (relationship is Map) {
-      return Map<String, dynamic>.from(
-        relationship,
-      );
+    if (directRelationship is Map) {
+      return Map<String, dynamic>.from(directRelationship);
     }
 
     final data = response['data'];
 
     if (data is Map) {
-      final nestedRelationship =
-          data['relationship'];
+      final nestedRelationship = data['relationship'];
+
+      if (nestedRelationship is Map<String, dynamic>) {
+        return nestedRelationship;
+      }
 
       if (nestedRelationship is Map) {
-        return Map<String, dynamic>.from(
-          nestedRelationship,
-        );
+        return Map<String, dynamic>.from(nestedRelationship);
       }
     }
 
     throw const ApiException(
-      message:
-          'Brio returned an invalid trainer relationship.',
+      message: 'Brio returned an invalid trainer relationship.',
     );
+  }
+
+  Map<String, dynamic> _extractData(Map<String, dynamic> response) {
+    final data = response['data'];
+
+    if (data is Map<String, dynamic>) {
+      return data;
+    }
+
+    if (data is Map) {
+      return Map<String, dynamic>.from(data);
+    }
+
+    return response;
   }
 
   void dispose() {

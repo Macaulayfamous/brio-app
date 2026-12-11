@@ -1,539 +1,173 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/localization/app_locale.dart';
 import '../../../core/theme/app_colors.dart';
+import '../widgets/auth_ui.dart';
 import 'sign_in_screen.dart';
 
+/// Pick one of the three roles the backend supports, then continue to email.
 class RoleSelectionScreen extends StatefulWidget {
-  const RoleSelectionScreen({
-    super.key,
-  });
+  const RoleSelectionScreen({super.key});
 
   @override
-  State<RoleSelectionScreen> createState() {
-    return _RoleSelectionScreenState();
-  }
+  State<RoleSelectionScreen> createState() => _RoleSelectionScreenState();
 }
 
-class _RoleSelectionScreenState
-    extends State<RoleSelectionScreen> {
+class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   String? _selectedRole;
 
-  void _selectRole(String value) {
-    setState(() {
-      _selectedRole = value;
-    });
-  }
-
   void _continue() {
-    final selectedRole = _selectedRole;
-
-    if (selectedRole == null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Choose one role to continue.',
-            ),
-          ),
-        );
-
-      return;
-    }
-
+    final role = _selectedRole;
+    if (role == null) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) {
-          return SignInScreen(
-            initialRole: selectedRole,
-            isCreatingAccount: true,
-          );
-        },
+        builder: (_) =>
+            SignInScreen(initialRole: role, isCreatingAccount: true),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final mediaQuery = MediaQuery.of(context);
-
-    final screenWidth = mediaQuery.size.width;
-    final screenHeight = mediaQuery.size.height;
-
-    final compactScreen = screenHeight < 720;
-
-    final horizontalPadding =
-        screenWidth < 370 ? 18.0 : 22.0;
-
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPadding,
-                  14,
-                  horizontalPadding,
-                  10,
-                ),
-                child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
-                  children: [
-                    _TopBar(
-                      onBack: () {
-                        Navigator.of(context).pop();
-                      },
-                    ),
-
-                    SizedBox(
-                      height:
-                          compactScreen ? 18 : 26,
-                    ),
-
-                    Text(
-                      'What best\ndescribes you?',
-                      style: Theme.of(context)
-                          .textTheme
-                          .displayMedium
-                          ?.copyWith(
-                            color:
-                                AppColors.textPrimary,
-                            fontSize:
-                                screenWidth < 370
-                                    ? 32
-                                    : 37,
-                            fontWeight:
-                                FontWeight.w700,
-                            height: 0.98,
-                            letterSpacing: -1.2,
-                          ),
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    Text(
-                      'Choose one role so we can tailor your experience.',
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodyMedium
-                          ?.copyWith(
-                            color:
-                                AppColors.textSecondary,
-                            fontSize: 12.5,
-                            height: 1.35,
-                          ),
-                    ),
-
-                    SizedBox(
-                      height:
-                          compactScreen ? 12 : 16,
-                    ),
-
-                    Expanded(
-                      child: Column(
-                        children: [
-                          Expanded(
-                            child: _RoleOption(
-                              value: 'boxer',
-                              selectedValue:
-                                  _selectedRole,
-                              number: '01',
-                              title: 'Boxer',
-                              description:
-                                  'Build your boxing profile, upload your record, and request matches.',
-                              icon: Icons
-                                  .sports_mma_rounded,
-                              onSelected:
-                                  _selectRole,
-                            ),
-                          ),
-
-                          Expanded(
-                            child: _RoleOption(
-                              value: 'trainer',
-                              selectedValue:
-                                  _selectedRole,
-                              number: '02',
-                              title:
-                                  'Trainer / Manager',
-                              description:
-                                  'Manage fighters, approve matches, and organize sparring.',
-                              icon: Icons
-                                  .manage_accounts_rounded,
-                              onSelected:
-                                  _selectRole,
-                            ),
-                          ),
-
-                          Expanded(
-                            child: _RoleOption(
-                              value: 'gym',
-                              selectedValue:
-                                  _selectedRole,
-                              number: '03',
-                              title: 'Gym',
-                              description:
-                                  'Post sparring days, events, training sessions, and gym updates.',
-                              icon: Icons
-                                  .fitness_center_rounded,
-                              onSelected:
-                                  _selectRole,
-                            ),
-                          ),
-
-                          Expanded(
-                            child: _RoleOption(
-                              value: 'promoter',
-                              selectedValue:
-                                  _selectedRole,
-                              number: '04',
-                              title: 'Promoter',
-                              description:
-                                  'Create tournaments, sell tickets, and manage fight cards.',
-                              icon: Icons
-                                  .confirmation_number_outlined,
-                              onSelected:
-                                  _selectRole,
-                            ),
-                          ),
-
-                          Expanded(
-                            child: _RoleOption(
-                              value: 'fan',
-                              selectedValue:
-                                  _selectedRole,
-                              number: '05',
-                              title:
-                                  'Fan / Visitor',
-                              description:
-                                  'Follow events, buy tickets, and shop merchandise.',
-                              icon: Icons
-                                  .favorite_outline_rounded,
-                              onSelected:
-                                  _selectRole,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            _BottomAction(
-              horizontalPadding:
-                  horizontalPadding,
-              enabled: _selectedRole != null,
-              onContinue: _continue,
-            ),
-          ],
+    final roles = [
+      (
+        'boxer',
+        Icons.sports_mma_rounded,
+        tr('Boxer', 'Boxeador'),
+        tr(
+          'Build your profile, record your fights and find sparring.',
+          'Crea tu perfil, registra tus peleas y encuentra sparring.',
         ),
       ),
-    );
-  }
-}
+      (
+        'trainer',
+        Icons.sports_rounded,
+        tr('Trainer / Gym', 'Entrenador / Gimnasio'),
+        tr(
+          'Manage your fighters and approve their matches.',
+          'Administra a tus boxeadores y aprueba sus combates.',
+        ),
+      ),
+      (
+        'promoter',
+        Icons.event_rounded,
+        tr('Promoter', 'Promotor'),
+        tr(
+          'Create events, build fight cards and review documents.',
+          'Crea eventos, arma carteleras y revisa documentos.',
+        ),
+      ),
+    ];
 
-class _TopBar extends StatelessWidget {
-  const _TopBar({
-    required this.onBack,
-  });
-
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
+    return AuthLayout(
+      title: tr('Who are you?', '¿Quién eres?'),
+      subtitle: tr(
+        'Choose one. This sets up the right tools for you.',
+        'Elige uno. Así preparamos las herramientas correctas para ti.',
+      ),
       children: [
-        IconButton(
-          onPressed: onBack,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(
-            minWidth: 38,
-            minHeight: 38,
+        const SizedBox(height: 26),
+        for (final r in roles)
+          _RoleCard(
+            icon: r.$2,
+            title: r.$3,
+            description: r.$4,
+            selected: _selectedRole == r.$1,
+            onTap: () => setState(() => _selectedRole = r.$1),
           ),
-          icon: const Icon(
-            Icons.arrow_back_rounded,
-            color: AppColors.textPrimary,
-            size: 23,
-          ),
-        ),
-
-        const SizedBox(width: 6),
-
-        const Text(
-          'BRIO',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 2,
-          ),
-        ),
-
-        const SizedBox(width: 7),
-
-        Container(
-          width: 6,
-          height: 6,
-          decoration: const BoxDecoration(
-            color: AppColors.gold,
-            shape: BoxShape.circle,
-          ),
-        ),
-
-        const Spacer(),
-
-        const Text(
-          'CHOOSE ROLE',
-          style: TextStyle(
-            color: AppColors.textMuted,
-            fontSize: 8.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.2,
-          ),
-        ),
       ],
+      footer: BrioButton(
+        label: tr('Continue', 'Continuar'),
+        onPressed: _selectedRole == null ? null : _continue,
+      ),
     );
   }
 }
 
-class _RoleOption extends StatelessWidget {
-  const _RoleOption({
-    required this.value,
-    required this.selectedValue,
-    required this.number,
+class _RoleCard extends StatelessWidget {
+  const _RoleCard({
+    required this.icon,
     required this.title,
     required this.description,
-    required this.icon,
-    required this.onSelected,
+    required this.selected,
+    required this.onTap,
   });
 
-  final String value;
-  final String? selectedValue;
-  final String number;
+  final IconData icon;
   final String title;
   final String description;
-  final IconData icon;
-  final ValueChanged<String> onSelected;
-
-  bool get isSelected {
-    return value == selectedValue;
-  }
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Material(
+      color: selected ? AppColors.primarySoft : AppColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: selected ? AppColors.primary : AppColors.divider,
+          width: selected ? 1.5 : 1,
+        ),
+      ),
       child: InkWell(
-        onTap: () {
-          onSelected(value);
-        },
-        child: AnimatedContainer(
-          duration:
-              const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(
-            vertical: 7,
-          ),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? AppColors.surfaceWarm
-                : AppColors.background,
-            border: Border(
-              bottom: BorderSide(
-                color: isSelected
-                    ? AppColors.gold
-                    : AppColors.divider,
-                width: isSelected ? 1.4 : 1,
-              ),
-            ),
-          ),
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              SizedBox(
-                width: 27,
-                child: Text(
-                  number,
-                  style: TextStyle(
-                    color: isSelected
-                        ? AppColors.goldDark
-                        : AppColors.textMuted,
-                    fontSize: 8.5,
-                    fontWeight:
-                        FontWeight.w800,
-                    letterSpacing: 1,
-                  ),
-                ),
-              ),
-
               Container(
-                width: 38,
-                height: 38,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: isSelected
-                      ? AppColors.primary
-                      : AppColors.surface,
-                  shape: BoxShape.circle,
+                  color: selected ? AppColors.primary : AppColors.background,
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   icon,
-                  color: isSelected
-                      ? AppColors.gold
-                      : AppColors.textPrimary,
-                  size: 18,
+                  size: 22,
+                  color: selected ? AppColors.white : AppColors.textPrimary,
                 ),
               ),
-
-              const SizedBox(width: 11),
-
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    BrioText(
                       title,
-                      maxLines: 1,
-                      overflow:
-                          TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color:
-                            AppColors.textPrimary,
-                        fontSize: 14.5,
-                        fontWeight:
-                            FontWeight.w700,
+                        color: AppColors.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-
-                    const SizedBox(height: 2),
-
-                    Text(
+                    const SizedBox(height: 3),
+                    BrioText(
                       description,
-                      maxLines: 1,
-                      overflow:
-                          TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: AppColors
-                            .textSecondary,
-                        fontSize: 10.3,
-                        height: 1.2,
+                        color: AppColors.textSecondary,
+                        fontSize: 12.5,
+                        height: 1.4,
                       ),
                     ),
                   ],
-                ),
-              ),
-
-              const SizedBox(width: 8),
-
-              AnimatedContainer(
-                duration:
-                    const Duration(milliseconds: 180),
-                width: 20,
-                height: 20,
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? AppColors.gold
-                      : AppColors.background,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isSelected
-                        ? AppColors.gold
-                        : AppColors.border,
-                    width: 1.1,
-                  ),
-                ),
-                child: isSelected
-                    ? const Icon(
-                        Icons.check_rounded,
-                        color: AppColors.primary,
-                        size: 12,
-                      )
-                    : null,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BottomAction extends StatelessWidget {
-  const _BottomAction({
-    required this.horizontalPadding,
-    required this.enabled,
-    required this.onContinue,
-  });
-
-  final double horizontalPadding;
-  final bool enabled;
-  final VoidCallback onContinue;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        horizontalPadding,
-        10,
-        horizontalPadding,
-        13,
-      ),
-      decoration: const BoxDecoration(
-        color: AppColors.background,
-        border: Border(
-          top: BorderSide(
-            color: AppColors.divider,
-          ),
-        ),
-      ),
-      child: SizedBox(
-        width: double.infinity,
-        height: 50,
-        child: ElevatedButton(
-          onPressed:
-              enabled ? onContinue : null,
-          style: ElevatedButton.styleFrom(
-            elevation: 0,
-            backgroundColor:
-                AppColors.primary,
-            foregroundColor:
-                AppColors.white,
-            disabledBackgroundColor:
-                AppColors.surfaceMuted,
-            disabledForegroundColor:
-                AppColors.textMuted,
-            shape: RoundedRectangleBorder(
-              borderRadius:
-                  BorderRadius.circular(8),
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment:
-                MainAxisAlignment.center,
-            children: [
-              const Text(
-                'Continue',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(width: 10),
               Icon(
-                Icons.arrow_forward_rounded,
-                color: enabled
-                    ? AppColors.gold
-                    : AppColors.textMuted,
-                size: 20,
+                selected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                color: selected ? AppColors.primary : AppColors.border,
+                size: 22,
               ),
             ],
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }

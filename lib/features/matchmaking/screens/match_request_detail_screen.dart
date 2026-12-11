@@ -1,4 +1,6 @@
+import '../../../core/ui/brio_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:brio/core/localization/app_locale.dart';
 
 import '../../../core/constants/api_endpoints.dart';
 import '../../../core/network/api_client.dart';
@@ -15,6 +17,18 @@ class MatchRequestDetailData {
     required this.message,
     required this.createdAt,
     this.respondedAt = '',
+    this.matchType = '',
+    this.proposedDate = '',
+    this.proposedTime = '',
+    this.proposedVenue = '',
+    this.city = '',
+    this.state = '',
+    this.numberOfRounds = 0,
+    this.roundDurationSeconds = 0,
+    this.restDurationSeconds = 0,
+    this.sparringPrice = 0,
+    this.currency = '',
+    this.trainerApprovals = const [],
   });
 
   final String matchRequestId;
@@ -28,12 +42,32 @@ class MatchRequestDetailData {
   final String createdAt;
   final String respondedAt;
 
+  final String matchType;
+  final String proposedDate;
+  final String proposedTime;
+  final String proposedVenue;
+  final String city;
+  final String state;
+  final int numberOfRounds;
+  final int roundDurationSeconds;
+  final int restDurationSeconds;
+  final double sparringPrice;
+  final String currency;
+  final List<MatchTrainerApprovalData> trainerApprovals;
+
   bool get isReceived {
     return direction.toUpperCase() == 'RECEIVED';
   }
 
   bool get isPending {
     return status.toUpperCase() == 'PENDING';
+  }
+
+  bool get hasProposal {
+    return matchType.isNotEmpty ||
+        proposedDate.isNotEmpty ||
+        proposedVenue.isNotEmpty ||
+        numberOfRounds > 0;
   }
 
   MatchRequestBoxerData get currentUserSide {
@@ -43,6 +77,24 @@ class MatchRequestDetailData {
   MatchRequestBoxerData get otherBoxer {
     return isReceived ? challenger : defender;
   }
+}
+
+class MatchTrainerApprovalData {
+  const MatchTrainerApprovalData({
+    required this.trainerUserId,
+    required this.boxerUserId,
+    required this.boxerSide,
+    required this.status,
+    this.responseMessage = '',
+    this.respondedAt = '',
+  });
+
+  final String trainerUserId;
+  final String boxerUserId;
+  final String boxerSide;
+  final String status;
+  final String responseMessage;
+  final String respondedAt;
 }
 
 class MatchRequestBoxerData {
@@ -137,10 +189,7 @@ class MatchRequestBoxerData {
 }
 
 class MatchRequestDetailScreen extends StatefulWidget {
-  const MatchRequestDetailScreen({
-    super.key,
-    required this.request,
-  });
+  const MatchRequestDetailScreen({super.key, required this.request});
 
   final MatchRequestDetailData request;
 
@@ -150,8 +199,7 @@ class MatchRequestDetailScreen extends StatefulWidget {
   }
 }
 
-class _MatchRequestDetailScreenState
-    extends State<MatchRequestDetailScreen> {
+class _MatchRequestDetailScreenState extends State<MatchRequestDetailScreen> {
   late final ApiClient _apiClient;
 
   late String _status;
@@ -176,8 +224,7 @@ class _MatchRequestDetailScreenState
 
     if (token == null || token.trim().isEmpty) {
       throw const ApiException(
-        message:
-            'Your session has expired. Please sign in again.',
+        message: 'Your session has expired. Please sign in again.',
         statusCode: 401,
       );
     }
@@ -185,9 +232,7 @@ class _MatchRequestDetailScreenState
     return token.trim();
   }
 
-  Future<void> _respond({
-    required bool accept,
-  }) async {
+  Future<void> _respond({required bool accept}) async {
     if (_isUpdating || _status != 'PENDING') {
       return;
     }
@@ -203,10 +248,8 @@ class _MatchRequestDetailScreenState
         ApiEndpoints.respondToMatchRequest,
         accessToken: token,
         body: <String, dynamic>{
-          'matchRequestId':
-              widget.request.matchRequestId,
-          'action':
-              accept ? 'ACCEPTED' : 'DECLINED',
+          'matchRequestId': widget.request.matchRequestId,
+          'action': accept ? 'ACCEPTED' : 'DECLINED',
         },
       );
 
@@ -215,18 +258,15 @@ class _MatchRequestDetailScreenState
       }
 
       setState(() {
-        _status =
-            accept ? 'ACCEPTED' : 'DECLINED';
+        _status = accept ? 'ACCEPTED' : 'DECLINED';
       });
 
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(
-              accept
-                  ? 'Match request accepted.'
-                  : 'Match request declined.',
+            content: BrioText(
+              accept ? 'Match request accepted.' : 'Match request declined.',
             ),
           ),
         );
@@ -237,11 +277,7 @@ class _MatchRequestDetailScreenState
 
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(error.message),
-          ),
-        );
+        ..showSnackBar(SnackBar(content: BrioText(error.message)));
     } catch (_) {
       if (!mounted) {
         return;
@@ -251,9 +287,7 @@ class _MatchRequestDetailScreenState
         ..hideCurrentSnackBar()
         ..showSnackBar(
           const SnackBar(
-            content: Text(
-              'The match request could not be updated.',
-            ),
+            content: BrioText('The match request could not be updated.'),
           ),
         );
     } finally {
@@ -265,42 +299,142 @@ class _MatchRequestDetailScreenState
     }
   }
 
-  void _showComingSoon(String feature) {
+  Future<void> _cancelRequest() async {
+    if (_isUpdating) {
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const BrioText('Cancel match request?'),
+        content: const BrioText(
+          'This will stop the current proposal and it cannot continue through trainer approval.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const BrioText('Keep request'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const BrioText('Cancel request'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) {
+      return;
+    }
+
+    setState(() => _isUpdating = true);
+
+    try {
+      final token = await _requireIdToken();
+
+      await _apiClient.put(
+        ApiEndpoints.cancelMatchRequest,
+        accessToken: token,
+        body: <String, dynamic>{
+          'matchRequestId': widget.request.matchRequestId,
+        },
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() => _status = 'CANCELLED');
+      _showMessage('Match request cancelled.');
+    } on ApiException catch (error) {
+      if (mounted) {
+        _showMessage(error.message);
+      }
+    } catch (_) {
+      if (mounted) {
+        _showMessage('The match request could not be cancelled.');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isUpdating = false);
+      }
+    }
+  }
+
+  Future<void> _reviseRequest() async {
+    if (_isUpdating) {
+      return;
+    }
+
+    final proposal = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(
+        builder: (_) => _ReviseMatchProposalScreen(request: widget.request),
+      ),
+    );
+
+    if (proposal == null || !mounted) {
+      return;
+    }
+
+    setState(() => _isUpdating = true);
+
+    try {
+      final token = await _requireIdToken();
+
+      await _apiClient.put(
+        ApiEndpoints.reviseMatchRequest,
+        accessToken: token,
+        body: <String, dynamic>{
+          'matchRequestId': widget.request.matchRequestId,
+          ...proposal,
+        },
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      _showMessage('Proposal revised and sent back to the opponent.');
+      Navigator.of(context).pop(true);
+    } on ApiException catch (error) {
+      if (mounted) {
+        _showMessage(error.message);
+      }
+    } catch (_) {
+      if (mounted) {
+        _showMessage('The proposal could not be revised.');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isUpdating = false);
+      }
+    }
+  }
+
+  void _showMessage(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            '$feature will be added when its backend is ready.',
-          ),
-        ),
-      );
+      ..showSnackBar(SnackBar(content: BrioText(message)));
   }
 
   @override
   Widget build(BuildContext context) {
-    final challenger =
-        widget.request.challenger;
+    final challenger = widget.request.challenger;
 
-    final defender =
-        widget.request.defender;
+    final defender = widget.request.defender;
 
-    final ageDifference =
-        (challenger.age - defender.age).abs();
+    final ageDifference = (challenger.age - defender.age).abs();
 
-    final weightDifference =
-        (challenger.weight - defender.weight).abs();
+    final weightDifference = (challenger.weight - defender.weight).abs();
 
-    final fightDifference =
-        (challenger.fights - defender.fights).abs();
+    final fightDifference = (challenger.fights - defender.fights).abs();
 
     final sameAgeDivision =
         challenger.ageDivision.trim().toLowerCase() ==
-            defender.ageDivision.trim().toLowerCase();
+        defender.ageDivision.trim().toLowerCase();
 
-    final canRespond =
-        widget.request.isReceived &&
-        _status == 'PENDING';
+    final canRespond = widget.request.isReceived && _status == 'PENDING';
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -308,7 +442,7 @@ class _MatchRequestDetailScreenState
         backgroundColor: AppColors.background,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        title: const Text(
+        title: const BrioText(
           'Match request',
           style: TextStyle(
             color: AppColors.textPrimary,
@@ -319,12 +453,8 @@ class _MatchRequestDetailScreenState
         centerTitle: true,
         actions: [
           Padding(
-            padding: const EdgeInsets.only(
-              right: 16,
-            ),
-            child: _StatusBadge(
-              status: _status,
-            ),
+            padding: const EdgeInsets.only(right: 16),
+            child: _StatusBadge(status: _status),
           ),
         ],
       ),
@@ -334,12 +464,7 @@ class _MatchRequestDetailScreenState
           children: [
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  18,
-                  18,
-                  18,
-                  28,
-                ),
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
                 children: [
                   _BoxerComparisonCard(
                     challenger: challenger,
@@ -348,55 +473,55 @@ class _MatchRequestDetailScreenState
                   const SizedBox(height: 14),
                   _ComparisonSummaryCard(
                     ageDifference: ageDifference,
-                    weightDifference:
-                        weightDifference,
-                    fightDifference:
-                        fightDifference,
-                    sameAgeDivision:
-                        sameAgeDivision,
+                    weightDifference: weightDifference,
+                    fightDifference: fightDifference,
+                    sameAgeDivision: sameAgeDivision,
                   ),
                   const SizedBox(height: 14),
-                  if (widget
-                      .request.message.isNotEmpty)
+                  if (widget.request.message.isNotEmpty)
                     _InformationCard(
                       title: 'Request message',
-                      child: Text(
+                      child: BrioText(
                         widget.request.message,
                         style: const TextStyle(
-                          color:
-                              AppColors.textSecondary,
+                          color: AppColors.textSecondary,
                           fontSize: 13,
                           height: 1.5,
                         ),
                       ),
                     ),
-                  if (widget
-                      .request.message.isNotEmpty)
+                  if (widget.request.message.isNotEmpty)
                     const SizedBox(height: 14),
                   _InformationCard(
                     title: 'Proposed event',
-                    child: const _EmptyFeatureRow(
-                      icon:
-                          Icons.calendar_month_outlined,
-                      title:
-                          'No event proposed yet',
-                      description:
-                          'Event date, venue and rounds will appear here when event proposals are added.',
-                    ),
+                    child: widget.request.hasProposal
+                        ? _ProposalDetails(request: widget.request)
+                        : const _EmptyFeatureRow(
+                            icon: Icons.calendar_month_outlined,
+                            title: 'No proposal information',
+                            description:
+                                'This older request does not contain complete match terms.',
+                          ),
                   ),
+                  if (widget.request.trainerApprovals.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    _InformationCard(
+                      title: 'Trainer approvals',
+                      child: _TrainerApprovalList(
+                        approvals: widget.request.trainerApprovals,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   _InformationCard(
                     title: 'Rules and safety',
                     child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _SafetyRow(
                           icon: sameAgeDivision
-                              ? Icons
-                                  .verified_user_outlined
-                              : Icons
-                                  .warning_amber_rounded,
+                              ? Icons.verified_user_outlined
+                              : Icons.warning_amber_rounded,
                           title: sameAgeDivision
                               ? 'Same age division'
                               : 'Different age divisions',
@@ -406,19 +531,21 @@ class _MatchRequestDetailScreenState
                         ),
                         const SizedBox(height: 14),
                         _SafetyRow(
-                          icon:
-                              Icons.scale_outlined,
-                          title:
-                              '${_formatNumber(weightDifference)} weight difference',
+                          icon: Icons.scale_outlined,
+                          title: tr(
+                            '${_formatNumber(weightDifference)} weight difference',
+                            '${_formatNumber(weightDifference)} de diferencia de peso',
+                          ),
                           description:
                               'Weight and weight-class rules should be confirmed before sparring or competition.',
                         ),
                         const SizedBox(height: 14),
                         _SafetyRow(
-                          icon: Icons
-                              .sports_mma_outlined,
-                          title:
-                              '$fightDifference fight experience difference',
+                          icon: Icons.sports_mma_outlined,
+                          title: tr(
+                            '$fightDifference fight experience difference',
+                            '$fightDifference combates de diferencia de experiencia',
+                          ),
                           description:
                               'Coaches should confirm that both boxers have suitable experience.',
                         ),
@@ -432,16 +559,12 @@ class _MatchRequestDetailScreenState
                       children: [
                         _DetailRow(
                           label: 'Created',
-                          value: _formatDate(
-                            widget
-                                .request.createdAt,
-                          ),
+                          value: _formatDate(widget.request.createdAt),
                         ),
                         const Divider(height: 24),
                         _DetailRow(
                           label: 'Request ID',
-                          value: widget.request
-                              .matchRequestId,
+                          value: widget.request.matchRequestId,
                         ),
                       ],
                     ),
@@ -453,22 +576,15 @@ class _MatchRequestDetailScreenState
               canRespond: canRespond,
               isUpdating: _isUpdating,
               status: _status,
+              isSent: !widget.request.isReceived,
               onAccept: () {
                 _respond(accept: true);
               },
               onDecline: () {
                 _respond(accept: false);
               },
-              onSuggestChanges: () {
-                _showComingSoon(
-                  'Suggest changes',
-                );
-              },
-              onMessageTrainer: () {
-                _showComingSoon(
-                  'Trainer messaging',
-                );
-              },
+              onCancel: _cancelRequest,
+              onRevise: _reviseRequest,
             ),
           ],
         ),
@@ -493,53 +609,32 @@ class _BoxerComparisonCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.background,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppColors.border,
-        ),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         children: [
-          _BoxerSide(
-            boxer: challenger,
-            label: 'Challenger',
-            darkLabel: false,
-          ),
+          _BoxerSide(boxer: challenger, label: 'Challenger', darkLabel: false),
           const Padding(
-            padding: EdgeInsets.symmetric(
-              vertical: 16,
-            ),
+            padding: EdgeInsets.symmetric(vertical: 16),
             child: Row(
               children: [
-                Expanded(
-                  child: Divider(),
-                ),
+                Expanded(child: Divider()),
                 Padding(
-                  padding:
-                      EdgeInsets.symmetric(
-                    horizontal: 12,
-                  ),
-                  child: Text(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: BrioText(
                     'VS',
                     style: TextStyle(
-                      color:
-                          AppColors.goldDark,
+                      color: AppColors.goldDark,
                       fontSize: 12,
-                      fontWeight:
-                          FontWeight.w800,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
-                Expanded(
-                  child: Divider(),
-                ),
+                Expanded(child: Divider()),
               ],
             ),
           ),
-          _BoxerSide(
-            boxer: defender,
-            label: 'Defender',
-            darkLabel: true,
-          ),
+          _BoxerSide(boxer: defender, label: 'Defender', darkLabel: true),
         ],
       ),
     );
@@ -560,24 +655,18 @@ class _BoxerSide extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      crossAxisAlignment:
-          CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _BoxerAvatar(
-          boxer: boxer,
-          size: 62,
-        ),
+        _BoxerAvatar(boxer: boxer, size: 62),
         const SizedBox(width: 13),
         Expanded(
           child: Column(
-            crossAxisAlignment:
-                CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              BrioText(
                 boxer.displayName,
                 maxLines: 1,
-                overflow:
-                    TextOverflow.ellipsis,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: AppColors.textPrimary,
                   fontSize: 15,
@@ -585,33 +674,26 @@ class _BoxerSide extends StatelessWidget {
                 ),
               ),
               if (boxer.fullName.isNotEmpty &&
-                  boxer.fullName !=
-                      boxer.displayName) ...[
+                  boxer.fullName != boxer.displayName) ...[
                 const SizedBox(height: 3),
-                Text(
+                BrioText(
                   boxer.fullName,
                   maxLines: 1,
-                  overflow:
-                      TextOverflow.ellipsis,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color:
-                        AppColors.textSecondary,
+                    color: AppColors.textSecondary,
                     fontSize: 11.5,
                   ),
                 ),
               ],
               const SizedBox(height: 6),
-              Text(
+              BrioText(
                 <String>[
                   boxer.gym,
                   boxer.boxingLevel,
-                ].where(
-                  (value) =>
-                      value.isNotEmpty,
-                ).join(' • '),
+                ].where((value) => value.isNotEmpty).join(' • '),
                 style: const TextStyle(
-                  color:
-                      AppColors.textSecondary,
+                  color: AppColors.textSecondary,
                   fontSize: 11,
                 ),
               ),
@@ -620,22 +702,13 @@ class _BoxerSide extends StatelessWidget {
                 children: [
                   _CompactStat(
                     label: 'Age',
-                    value: boxer.age > 0
-                        ? '${boxer.age}'
-                        : '—',
+                    value: boxer.age > 0 ? '${boxer.age}' : '—',
                   ),
                   _CompactStat(
                     label: 'Weight',
-                    value: boxer.weight > 0
-                        ? _formatNumber(
-                            boxer.weight,
-                          )
-                        : '—',
+                    value: boxer.weight > 0 ? _formatNumber(boxer.weight) : '—',
                   ),
-                  _CompactStat(
-                    label: 'Record',
-                    value: boxer.record,
-                  ),
+                  _CompactStat(label: 'Record', value: boxer.record),
                 ],
               ),
             ],
@@ -643,24 +716,15 @@ class _BoxerSide extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Container(
-          padding:
-              const EdgeInsets.symmetric(
-            horizontal: 9,
-            vertical: 6,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
           decoration: BoxDecoration(
-            color: darkLabel
-                ? AppColors.primary
-                : AppColors.goldSoft,
-            borderRadius:
-                BorderRadius.circular(5),
+            color: darkLabel ? AppColors.primary : AppColors.goldSoft,
+            borderRadius: BorderRadius.circular(5),
           ),
-          child: Text(
+          child: BrioText(
             label,
             style: TextStyle(
-              color: darkLabel
-                  ? AppColors.white
-                  : AppColors.goldDark,
+              color: darkLabel ? AppColors.white : AppColors.goldDark,
               fontSize: 9.5,
               fontWeight: FontWeight.w700,
             ),
@@ -672,10 +736,7 @@ class _BoxerSide extends StatelessWidget {
 }
 
 class _CompactStat extends StatelessWidget {
-  const _CompactStat({
-    required this.label,
-    required this.value,
-  });
+  const _CompactStat({required this.label, required this.value});
 
   final String label;
   final String value;
@@ -684,22 +745,17 @@ class _CompactStat extends StatelessWidget {
   Widget build(BuildContext context) {
     return Expanded(
       child: Column(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          BrioText(
             label,
-            style: const TextStyle(
-              color: AppColors.textMuted,
-              fontSize: 9.5,
-            ),
+            style: const TextStyle(color: AppColors.textMuted, fontSize: 9.5),
           ),
           const SizedBox(height: 3),
-          Text(
+          BrioText(
             value,
             maxLines: 1,
-            overflow:
-                TextOverflow.ellipsis,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: AppColors.textPrimary,
               fontSize: 11.5,
@@ -712,8 +768,7 @@ class _CompactStat extends StatelessWidget {
   }
 }
 
-class _ComparisonSummaryCard
-    extends StatelessWidget {
+class _ComparisonSummaryCard extends StatelessWidget {
   const _ComparisonSummaryCard({
     required this.ageDifference,
     required this.weightDifference,
@@ -731,15 +786,10 @@ class _ComparisonSummaryCard
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: sameAgeDivision
-            ? AppColors.surface
-            : AppColors.goldSoft,
-        borderRadius:
-            BorderRadius.circular(14),
+        color: sameAgeDivision ? AppColors.surface : AppColors.goldSoft,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: sameAgeDivision
-              ? AppColors.border
-              : AppColors.goldBorder,
+          color: sameAgeDivision ? AppColors.border : AppColors.goldBorder,
         ),
       ),
       child: Column(
@@ -753,42 +803,34 @@ class _ComparisonSummaryCard
               ),
               const SizedBox(width: 9),
               const Expanded(
-                child: Text(
+                child: BrioText(
                   'Match comparison',
                   style: TextStyle(
-                    color:
-                        AppColors.textPrimary,
+                    color: AppColors.textPrimary,
                     fontSize: 14,
-                    fontWeight:
-                        FontWeight.w700,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(
+                padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
                   color: AppColors.background,
-                  borderRadius:
-                      BorderRadius.circular(
-                    100,
-                  ),
-                  border: Border.all(
-                    color:
-                        AppColors.goldBorder,
-                  ),
+                  borderRadius: BorderRadius.circular(100),
+                  border: Border.all(color: AppColors.goldBorder),
                 ),
-                child: Text(
-                  '$ageDifference ${ageDifference == 1 ? 'year' : 'years'} age gap',
+                child: BrioText(
+                  tr(
+                    '$ageDifference ${ageDifference == 1 ? 'year' : 'years'} age gap',
+                    '$ageDifference ${ageDifference == 1 ? 'año' : 'años'} de diferencia de edad',
+                  ),
                   style: const TextStyle(
-                    color:
-                        AppColors.goldDark,
+                    color: AppColors.goldDark,
                     fontSize: 10,
-                    fontWeight:
-                        FontWeight.w700,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -799,20 +841,21 @@ class _ComparisonSummaryCard
             children: [
               _ComparisonTile(
                 label: 'Weight gap',
-                value:
-                    _formatNumber(weightDifference),
+                value: _formatNumber(weightDifference),
               ),
               const SizedBox(width: 10),
               _ComparisonTile(
                 label: 'Experience gap',
-                value:
-                    '$fightDifference ${fightDifference == 1 ? 'fight' : 'fights'}',
+                value: tr(
+                  '$fightDifference ${fightDifference == 1 ? 'fight' : 'fights'}',
+                  '$fightDifference ${fightDifference == 1 ? 'combate' : 'combates'}',
+                ),
               ),
             ],
           ),
           if (!sameAgeDivision) ...[
             const SizedBox(height: 14),
-            const Text(
+            const BrioText(
               'Age divisions differ. This discovery result is not an eligibility approval.',
               style: TextStyle(
                 color: AppColors.goldDark,
@@ -828,10 +871,7 @@ class _ComparisonSummaryCard
 }
 
 class _ComparisonTile extends StatelessWidget {
-  const _ComparisonTile({
-    required this.label,
-    required this.value,
-  });
+  const _ComparisonTile({required this.label, required this.value});
 
   final String label;
   final String value;
@@ -843,32 +883,23 @@ class _ComparisonTile extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: AppColors.background,
-          borderRadius:
-              BorderRadius.circular(10),
-          border: Border.all(
-            color: AppColors.border,
-          ),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border),
         ),
         child: Column(
-          crossAxisAlignment:
-              CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            BrioText(
               label,
-              style: const TextStyle(
-                color: AppColors.textMuted,
-                fontSize: 10,
-              ),
+              style: const TextStyle(color: AppColors.textMuted, fontSize: 10),
             ),
             const SizedBox(height: 5),
-            Text(
+            BrioText(
               value,
               style: const TextStyle(
-                color:
-                    AppColors.textPrimary,
+                color: AppColors.textPrimary,
                 fontSize: 12,
-                fontWeight:
-                    FontWeight.w700,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],
@@ -879,10 +910,7 @@ class _ComparisonTile extends StatelessWidget {
 }
 
 class _InformationCard extends StatelessWidget {
-  const _InformationCard({
-    required this.title,
-    required this.child,
-  });
+  const _InformationCard({required this.title, required this.child});
 
   final String title;
   final Widget child;
@@ -894,17 +922,13 @@ class _InformationCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.background,
-        borderRadius:
-            BorderRadius.circular(14),
-        border: Border.all(
-          color: AppColors.border,
-        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          BrioText(
             title,
             style: const TextStyle(
               color: AppColors.textMuted,
@@ -934,45 +958,35 @@ class _EmptyFeatureRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      crossAxisAlignment:
-          CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
           width: 40,
           height: 40,
           decoration: BoxDecoration(
             color: AppColors.goldSoft,
-            borderRadius:
-                BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(
-            icon,
-            color: AppColors.goldDark,
-            size: 20,
-          ),
+          child: Icon(icon, color: AppColors.goldDark, size: 20),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
-            crossAxisAlignment:
-                CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              BrioText(
                 title,
                 style: const TextStyle(
-                  color:
-                      AppColors.textPrimary,
+                  color: AppColors.textPrimary,
                   fontSize: 13,
-                  fontWeight:
-                      FontWeight.w700,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 4),
-              Text(
+              BrioText(
                 description,
                 style: const TextStyle(
-                  color:
-                      AppColors.textSecondary,
+                  color: AppColors.textSecondary,
                   fontSize: 11,
                   height: 1.4,
                 ),
@@ -999,36 +1013,27 @@ class _SafetyRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      crossAxisAlignment:
-          CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(
-          icon,
-          color: AppColors.goldDark,
-          size: 19,
-        ),
+        Icon(icon, color: AppColors.goldDark, size: 19),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
-            crossAxisAlignment:
-                CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              BrioText(
                 title,
                 style: const TextStyle(
-                  color:
-                      AppColors.textPrimary,
+                  color: AppColors.textPrimary,
                   fontSize: 12.5,
-                  fontWeight:
-                      FontWeight.w700,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 3),
-              Text(
+              BrioText(
                 description,
                 style: const TextStyle(
-                  color:
-                      AppColors.textSecondary,
+                  color: AppColors.textSecondary,
                   fontSize: 10.8,
                   height: 1.4,
                 ),
@@ -1042,41 +1047,142 @@ class _SafetyRow extends StatelessWidget {
 }
 
 class _DetailRow extends StatelessWidget {
-  const _DetailRow({
-    required this.label,
-    required this.value,
-  });
+  const _DetailRow({required this.label, required this.value});
 
   final String label;
   final String value;
 
   @override
+  Widget build(BuildContext context) =>
+      BrioInfoRow(label: label, value: value, dense: true);
+}
+
+class _ProposalDetails extends StatelessWidget {
+  const _ProposalDetails({required this.request});
+
+  final MatchRequestDetailData request;
+
+  @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment:
-          CrossAxisAlignment.start,
+    final location = <String>[
+      request.proposedVenue,
+      request.city,
+      request.state,
+    ].where((value) => value.trim().isNotEmpty).join(', ');
+
+    return Column(
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 11.5,
-          ),
+        _DetailRow(
+          label: 'Match type',
+          value: _friendlyStatus(request.matchType),
         ),
-        const Spacer(),
-        const SizedBox(width: 16),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+        const Divider(height: 24),
+        _DetailRow(
+          label: 'Date and time',
+          value: <String>[
+            request.proposedDate,
+            request.proposedTime,
+          ].where((value) => value.isNotEmpty).join(' at '),
+        ),
+        const Divider(height: 24),
+        _DetailRow(label: 'Venue', value: location),
+        const Divider(height: 24),
+        _DetailRow(
+          label: 'Rounds',
+          value: request.numberOfRounds > 0
+              ? '${request.numberOfRounds}'
+              : tr('Not set', 'Sin definir'),
+        ),
+        const Divider(height: 24),
+        _DetailRow(
+          label: 'Round duration',
+          value: _durationLabel(request.roundDurationSeconds),
+        ),
+        const Divider(height: 24),
+        _DetailRow(
+          label: 'Rest duration',
+          value: _durationLabel(request.restDurationSeconds),
+        ),
+        const Divider(height: 24),
+        _DetailRow(
+          label: 'Price',
+          value: request.sparringPrice > 0
+              ? '${request.currency.toUpperCase()} '
+                    '${_formatAmount(request.sparringPrice)}'
+              : 'Free',
         ),
       ],
+    );
+  }
+}
+
+class _TrainerApprovalList extends StatelessWidget {
+  const _TrainerApprovalList({required this.approvals});
+
+  final List<MatchTrainerApprovalData> approvals;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: approvals.asMap().entries.map((entry) {
+        final approval = entry.value;
+        final normalized = approval.status.toUpperCase();
+        final approved = normalized == 'APPROVED';
+        final rejected =
+            normalized == 'DECLINED' || normalized == 'CHANGES_REQUESTED';
+
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: entry.key == approvals.length - 1 ? 0 : 14,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                approved
+                    ? Icons.check_circle_outline_rounded
+                    : rejected
+                    ? Icons.info_outline_rounded
+                    : Icons.schedule_rounded,
+                color: approved
+                    ? AppColors.success
+                    : rejected
+                    ? AppColors.goldDark
+                    : AppColors.textMuted,
+                size: 21,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    BrioText(
+                      '${_friendlyStatus(approval.boxerSide)} trainer: '
+                      '${_friendlyStatus(approval.status)}',
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (approval.responseMessage.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      BrioText(
+                        approval.responseMessage,
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 11.5,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
     );
   }
 }
@@ -1086,37 +1192,30 @@ class _BottomActions extends StatelessWidget {
     required this.canRespond,
     required this.isUpdating,
     required this.status,
+    required this.isSent,
     required this.onAccept,
     required this.onDecline,
-    required this.onSuggestChanges,
-    required this.onMessageTrainer,
+    required this.onCancel,
+    required this.onRevise,
   });
 
   final bool canRespond;
   final bool isUpdating;
   final String status;
+  final bool isSent;
 
   final VoidCallback onAccept;
   final VoidCallback onDecline;
-  final VoidCallback onSuggestChanges;
-  final VoidCallback onMessageTrainer;
+  final VoidCallback onCancel;
+  final VoidCallback onRevise;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(
-        16,
-        12,
-        16,
-        16,
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       decoration: const BoxDecoration(
         color: AppColors.background,
-        border: Border(
-          top: BorderSide(
-            color: AppColors.divider,
-          ),
-        ),
+        border: Border(top: BorderSide(color: AppColors.divider)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1128,27 +1227,18 @@ class _BottomActions extends StatelessWidget {
                   child: SizedBox(
                     height: 48,
                     child: ElevatedButton.icon(
-                      onPressed: isUpdating
-                          ? null
-                          : onAccept,
+                      onPressed: isUpdating ? null : onAccept,
                       icon: isUpdating
                           ? const SizedBox(
                               width: 17,
                               height: 17,
-                              child:
-                                  CircularProgressIndicator(
+                              child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color:
-                                    AppColors.gold,
+                                color: AppColors.white,
                               ),
                             )
-                          : const Icon(
-                              Icons.check_rounded,
-                              size: 18,
-                            ),
-                      label: const Text(
-                        'Accept match',
-                      ),
+                          : const Icon(Icons.check_rounded, size: 18),
+                      label: const BrioOneLine('Accept match'),
                     ),
                   ),
                 ),
@@ -1157,16 +1247,9 @@ class _BottomActions extends StatelessWidget {
                   child: SizedBox(
                     height: 48,
                     child: OutlinedButton.icon(
-                      onPressed: isUpdating
-                          ? null
-                          : onDecline,
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        size: 18,
-                      ),
-                      label: const Text(
-                        'Decline',
-                      ),
+                      onPressed: isUpdating ? null : onDecline,
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      label: const BrioOneLine('Decline'),
                     ),
                   ),
                 ),
@@ -1175,32 +1258,23 @@ class _BottomActions extends StatelessWidget {
           else
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                vertical: 13,
-              ),
+              padding: const EdgeInsets.symmetric(vertical: 13),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: status == 'ACCEPTED'
+                color: status == 'MATCH_READY'
                     ? AppColors.successSoft
                     : AppColors.surface,
-                borderRadius:
-                    BorderRadius.circular(9),
+                borderRadius: BorderRadius.circular(9),
                 border: Border.all(
-                  color: status == 'ACCEPTED'
-                      ? const Color(
-                          0xFFB9DFC9,
-                        )
+                  color: status == 'MATCH_READY'
+                      ? const Color(0xFFB9DFC9)
                       : AppColors.border,
                 ),
               ),
-              child: Text(
-                status == 'ACCEPTED'
-                    ? 'Match accepted'
-                    : status == 'DECLINED'
-                        ? 'Match declined'
-                        : 'Awaiting the receiver’s response',
+              child: BrioText(
+                _statusDescription(status),
                 style: TextStyle(
-                  color: status == 'ACCEPTED'
+                  color: status == 'MATCH_READY'
                       ? AppColors.success
                       : AppColors.textSecondary,
                   fontSize: 12,
@@ -1208,101 +1282,372 @@ class _BottomActions extends StatelessWidget {
                 ),
               ),
             ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 44,
-                  child: OutlinedButton.icon(
-                    onPressed:
-                        onSuggestChanges,
-                    icon: const Icon(
-                      Icons.edit_outlined,
-                      size: 17,
-                    ),
-                    label: const Text(
-                      'Suggest changes',
-                      style: TextStyle(
-                        fontSize: 11,
-                      ),
-                    ),
-                  ),
-                ),
+          if (isSent && status == 'TRAINER_CHANGES_REQUESTED') ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: ElevatedButton.icon(
+                onPressed: isUpdating ? null : onRevise,
+                icon: const Icon(Icons.edit_outlined),
+                label: const BrioOneLine('Revise proposal'),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: SizedBox(
-                  height: 44,
-                  child: OutlinedButton.icon(
-                    onPressed:
-                        onMessageTrainer,
-                    icon: const Icon(
-                      Icons.chat_bubble_outline,
-                      size: 17,
-                    ),
-                    label: const Text(
-                      'Message trainer',
-                      style: TextStyle(
-                        fontSize: 11,
-                      ),
-                    ),
-                  ),
-                ),
+            ),
+          ],
+          if (isSent && _canCancelStatus(status)) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: OutlinedButton.icon(
+                onPressed: isUpdating ? null : onCancel,
+                icon: const Icon(Icons.cancel_outlined),
+                label: const BrioOneLine('Cancel request'),
               ),
-            ],
-          ),
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
+class _ReviseMatchProposalScreen extends StatefulWidget {
+  const _ReviseMatchProposalScreen({required this.request});
+
+  final MatchRequestDetailData request;
+
+  @override
+  State<_ReviseMatchProposalScreen> createState() =>
+      _ReviseMatchProposalScreenState();
+}
+
+class _ReviseMatchProposalScreenState
+    extends State<_ReviseMatchProposalScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late String _matchType;
+  late final List<TextEditingController> _controllers;
+
+  TextEditingController get _date => _controllers[0];
+  TextEditingController get _time => _controllers[1];
+  TextEditingController get _venue => _controllers[2];
+  TextEditingController get _city => _controllers[3];
+  TextEditingController get _state => _controllers[4];
+  TextEditingController get _rounds => _controllers[5];
+  TextEditingController get _roundDuration => _controllers[6];
+  TextEditingController get _restDuration => _controllers[7];
+  TextEditingController get _price => _controllers[8];
+  TextEditingController get _currency => _controllers[9];
+  TextEditingController get _message => _controllers[10];
+
+  @override
+  void initState() {
+    super.initState();
+    final allowedTypes = <String>{'SPARRING', 'EXHIBITION', 'COMPETITIVE_BOUT'};
+    final requestedType = widget.request.matchType.toUpperCase();
+    _matchType = allowedTypes.contains(requestedType)
+        ? requestedType
+        : 'SPARRING';
+    _controllers = [
+      TextEditingController(text: widget.request.proposedDate),
+      TextEditingController(text: widget.request.proposedTime),
+      TextEditingController(text: widget.request.proposedVenue),
+      TextEditingController(text: widget.request.city),
+      TextEditingController(text: widget.request.state),
+      TextEditingController(text: widget.request.numberOfRounds.toString()),
+      TextEditingController(
+        text: widget.request.roundDurationSeconds.toString(),
+      ),
+      TextEditingController(
+        text: widget.request.restDurationSeconds.toString(),
+      ),
+      TextEditingController(text: _formatAmount(widget.request.sparringPrice)),
+      TextEditingController(text: 'MXN'),
+      TextEditingController(text: widget.request.message),
+    ];
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _controllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  String? _required(String? value) {
+    return value == null || value.trim().isEmpty ? 'Required' : null;
+  }
+
+  String? _integer(String? value, int minimum, int maximum) {
+    final parsed = int.tryParse(value?.trim() ?? '');
+    return parsed == null || parsed < minimum || parsed > maximum
+        ? tr('Use $minimum–$maximum', 'Usa $minimum–$maximum')
+        : null;
+  }
+
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    Navigator.of(context).pop(<String, dynamic>{
+      'matchType': _matchType,
+      'proposedDate': _date.text.trim(),
+      'proposedTime': _time.text.trim(),
+      'proposedVenue': _venue.text.trim(),
+      'city': _city.text.trim(),
+      'state': _state.text.trim(),
+      'numberOfRounds': int.parse(_rounds.text.trim()),
+      'roundDurationSeconds': int.parse(_roundDuration.text.trim()),
+      'restDurationSeconds': int.parse(_restDuration.text.trim()),
+      'sparringPrice': double.parse(_price.text.trim()),
+      'currency': _currency.text.trim().toUpperCase(),
+      'message': _message.text.trim(),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: const BrioText('Revise proposal'),
+        backgroundColor: AppColors.background,
+        surfaceTintColor: Colors.transparent,
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 30),
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: _matchType,
+              decoration: InputDecoration(labelText: translateUi('Match type')),
+              items: const [
+                DropdownMenuItem(
+                  value: 'SPARRING',
+                  child: BrioText('Sparring'),
+                ),
+                DropdownMenuItem(
+                  value: 'EXHIBITION',
+                  child: BrioText('Exhibition'),
+                ),
+                DropdownMenuItem(
+                  value: 'COMPETITIVE_BOUT',
+                  child: BrioText('Competitive bout'),
+                ),
+              ],
+              onChanged: (value) {
+                if (value != null) {
+                  setState(() => _matchType = value);
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _date,
+                    validator: _required,
+                    decoration: InputDecoration(
+                      labelText: translateUi('Date'),
+                      hintText: translateUi('YYYY-MM-DD'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _time,
+                    validator: _required,
+                    decoration: InputDecoration(
+                      labelText: translateUi('Time'),
+                      hintText: translateUi('HH:mm'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _venue,
+              validator: _required,
+              decoration: InputDecoration(labelText: translateUi('Venue')),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _city,
+                    validator: _required,
+                    decoration: InputDecoration(labelText: translateUi('City')),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _state,
+                    validator: _required,
+                    decoration: InputDecoration(
+                      labelText: translateUi('State'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _rounds,
+              keyboardType: TextInputType.number,
+              validator: (value) => _integer(value, 1, 12),
+              decoration: InputDecoration(
+                labelText: translateUi('Number of rounds'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _roundDuration,
+                    keyboardType: TextInputType.number,
+                    validator: (value) => _integer(value, 30, 300),
+                    decoration: InputDecoration(
+                      labelText: translateUi('Round seconds'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _restDuration,
+                    keyboardType: TextInputType.number,
+                    validator: (value) => _integer(value, 0, 300),
+                    decoration: InputDecoration(
+                      labelText: translateUi('Rest seconds'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: TextFormField(
+                    controller: _price,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    validator: (value) {
+                      final parsed = double.tryParse(value?.trim() ?? '');
+                      return parsed == null || parsed < 0
+                          ? 'Invalid price'
+                          : null;
+                    },
+                    decoration: InputDecoration(
+                      labelText: translateUi('Price'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _currency,
+                    maxLength: 3,
+                    validator: (value) =>
+                        RegExp(r'^[A-Za-z]{3}$').hasMatch(value?.trim() ?? '')
+                        ? null
+                        : 'Use 3 letters',
+                    decoration: InputDecoration(
+                      labelText: translateUi('Currency'),
+                      counterText: '',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _message,
+              maxLength: 500,
+              minLines: 3,
+              maxLines: 6,
+              decoration: InputDecoration(
+                labelText: translateUi('Additional message'),
+                alignLabelWithHint: true,
+              ),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              height: 50,
+              child: ElevatedButton.icon(
+                onPressed: _submit,
+                icon: const Icon(Icons.send_rounded),
+                label: const BrioOneLine('Submit revision'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({
-    required this.status,
-  });
+  const _StatusBadge({required this.status});
 
   final String status;
 
   @override
   Widget build(BuildContext context) {
-    final normalized =
-        status.toUpperCase();
+    final normalized = status.toUpperCase();
 
     final Color background;
     final Color foreground;
     final String label;
 
-    if (normalized == 'ACCEPTED') {
-      background =
-          const Color(0xFFE1F3E8);
-      foreground =
-          const Color(0xFF276B45);
-      label = 'Accepted';
-    } else if (normalized == 'DECLINED') {
-      background =
-          const Color(0xFFF0F0F2);
-      foreground =
-          AppColors.textSecondary;
-      label = 'Declined';
+    if (normalized == 'MATCH_READY') {
+      background = const Color(0xFFE1F3E8);
+      foreground = const Color(0xFF276B45);
+      label = 'Match ready';
+    } else if (normalized == 'DECLINED' ||
+        normalized == 'TRAINER_DECLINED' ||
+        normalized == 'CANCELLED') {
+      background = const Color(0xFFF0F0F2);
+      foreground = AppColors.textSecondary;
+      label = _friendlyStatus(normalized);
+    } else if (normalized == 'TRAINER_CHANGES_REQUESTED') {
+      background = AppColors.goldSoft;
+      foreground = AppColors.goldDark;
+      label = 'Changes requested';
+    } else if (normalized == 'PENDING_TRAINER_APPROVAL') {
+      background = AppColors.goldSoft;
+      foreground = AppColors.goldDark;
+      label = 'Trainer review';
     } else {
       background = AppColors.goldSoft;
       foreground = AppColors.goldDark;
-      label = 'Pending';
+      label = normalized == 'PENDING'
+          ? 'Pending opponent'
+          : _friendlyStatus(normalized);
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 6,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: background,
-        borderRadius:
-            BorderRadius.circular(100),
+        borderRadius: BorderRadius.circular(100),
       ),
-      child: Text(
+      child: BrioText(
         label,
         style: TextStyle(
           color: foreground,
@@ -1315,10 +1660,7 @@ class _StatusBadge extends StatelessWidget {
 }
 
 class _BoxerAvatar extends StatelessWidget {
-  const _BoxerAvatar({
-    required this.boxer,
-    required this.size,
-  });
+  const _BoxerAvatar({required this.boxer, required this.size});
 
   final MatchRequestBoxerData boxer;
   final double size;
@@ -1333,27 +1675,18 @@ class _BoxerAvatar extends StatelessWidget {
           height: size,
           fit: BoxFit.cover,
           errorBuilder: (_, __, ___) {
-            return _InitialsAvatar(
-              initials: boxer.initials,
-              size: size,
-            );
+            return _InitialsAvatar(initials: boxer.initials, size: size);
           },
         ),
       );
     }
 
-    return _InitialsAvatar(
-      initials: boxer.initials,
-      size: size,
-    );
+    return _InitialsAvatar(initials: boxer.initials, size: size);
   }
 }
 
 class _InitialsAvatar extends StatelessWidget {
-  const _InitialsAvatar({
-    required this.initials,
-    required this.size,
-  });
+  const _InitialsAvatar({required this.initials, required this.size});
 
   final String initials;
   final double size;
@@ -1368,7 +1701,7 @@ class _InitialsAvatar extends StatelessWidget {
         color: AppColors.goldSoft,
         shape: BoxShape.circle,
       ),
-      child: Text(
+      child: BrioText(
         initials,
         style: TextStyle(
           color: AppColors.primary,
@@ -1388,41 +1721,102 @@ String _formatNumber(double value) {
   return '${value.toStringAsFixed(1)} kg';
 }
 
+String _formatAmount(double value) {
+  if (value == value.roundToDouble()) {
+    return value.toInt().toString();
+  }
+
+  return value.toStringAsFixed(2);
+}
+
+String _durationLabel(int seconds) {
+  if (seconds <= 0) {
+    return seconds == 0 ? 'No rest' : 'Not set';
+  }
+
+  final minutes = seconds ~/ 60;
+  final remaining = seconds % 60;
+
+  if (minutes == 0) {
+    return '${remaining}s';
+  }
+
+  if (remaining == 0) {
+    return '${minutes}m';
+  }
+
+  return '${minutes}m ${remaining}s';
+}
+
+String _friendlyStatus(String value) {
+  final normalized = value.trim().replaceAll('_', ' ').toLowerCase();
+
+  if (normalized.isEmpty) {
+    return translateUi('Not set');
+  }
+
+  return normalized
+      .split(RegExp(r'\s+'))
+      .map(
+        (word) => word.isEmpty
+            ? word
+            : '${word[0].toUpperCase()}${word.substring(1)}',
+      )
+      .join(' ');
+}
+
+String _statusDescription(String status) {
+  switch (status.toUpperCase()) {
+    case 'PENDING':
+      return translateUi('Awaiting the opponent’s response');
+    case 'PENDING_TRAINER_APPROVAL':
+      return translateUi('Awaiting trainer approval');
+    case 'TRAINER_CHANGES_REQUESTED':
+      return translateUi('A trainer requested proposal changes');
+    case 'TRAINER_DECLINED':
+      return translateUi('The match was declined by a trainer');
+    case 'MATCH_READY':
+      return translateUi('Opponent and trainers approved this match');
+    case 'DECLINED':
+      return translateUi('Match request declined');
+    case 'CANCELLED':
+      return translateUi('Match request cancelled');
+    default:
+      return _friendlyStatus(status);
+  }
+}
+
+bool _canCancelStatus(String status) {
+  return <String>{
+    'PENDING',
+    'PENDING_TRAINER_APPROVAL',
+    'TRAINER_CHANGES_REQUESTED',
+  }.contains(status.toUpperCase());
+}
+
 String _formatDate(String value) {
   final date = DateTime.tryParse(value);
 
   if (date == null) {
-    return value.isEmpty ? 'Not available' : value;
+    return value.isEmpty ? tr('Not available', 'No disponible') : value;
   }
 
   final local = date.toLocal();
 
-  const months = <String>[
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
+  final months = tr(
+    'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec',
+    'Ene Feb Mar Abr May Jun Jul Ago Sep Oct Nov Dic',
+  ).split(' ');
 
   final hour = local.hour == 0
       ? 12
       : local.hour > 12
-          ? local.hour - 12
-          : local.hour;
+      ? local.hour - 12
+      : local.hour;
 
-  final minute =
-      local.minute.toString().padLeft(2, '0');
+  final minute = local.minute.toString().padLeft(2, '0');
 
-  final period =
-      local.hour >= 12 ? 'PM' : 'AM';
+  final period = local.hour >= 12 ? 'PM' : 'AM';
 
   return '${months[local.month - 1]} '
       '${local.day}, ${local.year} • '

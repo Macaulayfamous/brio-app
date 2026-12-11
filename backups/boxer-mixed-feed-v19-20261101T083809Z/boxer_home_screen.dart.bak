@@ -1,0 +1,2479 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/localization/app_locale.dart';
+
+import '../../../core/services/session_service.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/language_selector.dart';
+
+import '../../auth/screens/welcome_screen.dart';
+
+import '../../events/screens/boxer/boxer_event_registrations_screen.dart';
+import '../../events/screens/boxer/boxer_event_detail_screen.dart';
+
+import '../../events/screens/boxer/boxer_events_screen.dart';
+import '../../events/models/brio_event.dart';
+import '../../events/services/event_service.dart';
+
+import '../../matchmaking/screens/explore_boxers_screen.dart';
+
+import '../../matchmaking/screens/match_requests_screen.dart';
+
+import '../../trainer_relationships/screens/trainer_relationships_screen.dart';
+import '../../payments/screens/my_payments_screen.dart';
+
+import '../models/boxer_profile.dart';
+
+import '../services/boxer_service.dart';
+
+import 'boxer_profile_screen.dart';
+
+class BoxerHomeScreen extends StatefulWidget {
+  const BoxerHomeScreen({required this.initialProfile, super.key});
+
+  final BoxerProfile initialProfile;
+
+  @override
+  State<BoxerHomeScreen> createState() {
+    return _BoxerHomeScreenState();
+  }
+}
+
+class _BoxerHomeScreenState extends State<BoxerHomeScreen> {
+  late BoxerProfile _profile;
+
+  late final BoxerService _boxerService;
+  late final EventService _eventService;
+
+  List<BrioEvent> _featuredEvents = const <BrioEvent>[];
+  bool _isLoadingEvents = true;
+  bool _isRefreshingEvents = false;
+  DateTime? _eventsLoadedAt;
+
+  static const Duration _eventCacheLifetime = Duration(minutes: 5);
+
+  int _selectedIndex = 0;
+
+  int _requestsInitialTab = 0;
+
+  bool _isRefreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _profile = widget.initialProfile;
+
+    _boxerService = BoxerService();
+    _eventService = EventService();
+    _loadFeaturedEvents();
+  }
+
+  @override
+  void dispose() {
+    _boxerService.dispose();
+    _eventService.dispose();
+
+    super.dispose();
+  }
+
+  Future<void> _refreshProfile() async {
+    if (_isRefreshing) {
+      return;
+    }
+
+    setState(() {
+      _isRefreshing = true;
+    });
+
+    try {
+      final updatedProfile = await _boxerService.getMyProfile();
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _profile = updatedProfile;
+      });
+
+      await _loadFeaturedEvents(force: true);
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+
+      _showMessage('Your boxer profile could not be refreshed.');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRefreshing = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadFeaturedEvents({bool force = false}) async {
+    final loadedAt = _eventsLoadedAt;
+    if (!force &&
+        loadedAt != null &&
+        DateTime.now().difference(loadedAt) < _eventCacheLifetime) {
+      return;
+    }
+
+    if (_isRefreshingEvents) return;
+
+    setState(() {
+      _isRefreshingEvents = true;
+      // Keep cached content visible during every refresh. A full-page loader is
+      // only appropriate on the very first visit when no content exists yet.
+      _isLoadingEvents = _featuredEvents.isEmpty;
+    });
+
+    try {
+      final results = await _eventService.exploreEvents(feed: true);
+      if (!mounted) return;
+
+      final byId = <String, BrioEvent>{};
+      for (final event in results) {
+        if (!event.isDraft) byId[event.eventId] = event;
+      }
+      final feed = byId.values.toList()
+        ..sort((first, second) {
+          final rankComparison = _eventFeedRank(
+            first,
+          ).compareTo(_eventFeedRank(second));
+          if (rankComparison != 0) return rankComparison;
+
+          final firstDate = _eventDateTime(first);
+          final secondDate = _eventDateTime(second);
+          final historical = first.isCompleted || first.isCancelled;
+          if (historical) {
+            return secondDate.compareTo(firstDate);
+          }
+          return firstDate.compareTo(secondDate);
+        });
+
+      setState(() {
+        _featuredEvents = feed;
+        _eventsLoadedAt = DateTime.now();
+        _isLoadingEvents = false;
+        _isRefreshingEvents = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isLoadingEvents = false;
+          _isRefreshingEvents = false;
+        });
+      }
+    }
+  }
+
+  int _eventFeedRank(BrioEvent event) {
+    if (event.isInProgress) return 0;
+    if (event.canRegister) return 1;
+    if (event.isPublished ||
+        event.status.toUpperCase() == 'REGISTRATION_CLOSED') {
+      return 2;
+    }
+    if (event.isCompleted) return 3;
+    if (event.isCancelled) return 4;
+    return 5;
+  }
+
+  DateTime _eventDateTime(BrioEvent event) {
+    final date = event.schedule.eventDate.trim();
+    final time = event.schedule.startTime.trim();
+    return DateTime.tryParse('${date}T${time.isEmpty ? '00:00' : time}:00') ??
+        DateTime(2100);
+  }
+
+  Future<void> _openEvent(BrioEvent event) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => BoxerEventDetailScreen(event: event),
+      ),
+    );
+    // Details may change an event. Refresh quietly while preserving the feed.
+    if (mounted) await _loadFeaturedEvents(force: true);
+  }
+
+  Future<void> _openDashboard() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (dashboardContext) => Scaffold(
+          backgroundColor: AppColors.background,
+          appBar: AppBar(title: BrioText(tr('Dashboard', 'Panel'))),
+          body: SafeArea(
+            child: _HomePage(
+              profile: _profile,
+              isRefreshing: _isRefreshing,
+              onRefresh: _refreshProfile,
+              onExploreOpponents: () {
+                Navigator.pop(dashboardContext);
+                _openExplore(tab: 0);
+              },
+              onFindTrainers: () {
+                Navigator.pop(dashboardContext);
+                _openExplore(tab: 1);
+              },
+              onMatchRequests: () {
+                Navigator.pop(dashboardContext);
+                _openMatchRequests();
+              },
+              onTrainerRelationship: () {
+                Navigator.pop(dashboardContext);
+                _openTrainerRelationships();
+              },
+              onEvents: () {
+                Navigator.pop(dashboardContext);
+                _openEvents();
+              },
+              onPayments: _openPayments,
+              onProfile: () {
+                Navigator.pop(dashboardContext);
+                _openProfile();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openExplore({int tab = 0}) {
+    ExploreBoxersScreen.requestedInitialTab = tab;
+
+    setState(() {
+      _selectedIndex = 1;
+    });
+  }
+
+  void _openMatchRequests() {
+    setState(() {
+      _requestsInitialTab = 0;
+
+      _selectedIndex = 2;
+    });
+  }
+
+  void _openTrainerRelationships() {
+    setState(() {
+      _requestsInitialTab = 1;
+
+      _selectedIndex = 2;
+    });
+  }
+
+  void _openProfile() {
+    setState(() {
+      _selectedIndex = 4;
+    });
+  }
+
+  void _openEvents() {
+    setState(() {
+      _selectedIndex = 3;
+    });
+  }
+
+  void _openPayments() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const MyPaymentsScreen()),
+    );
+  }
+
+  Future<void> _signOut() async {
+    await SessionService.clearSession();
+
+    if (!mounted) {
+      return;
+    }
+
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) {
+          return const WelcomeScreen();
+        },
+      ),
+
+      (route) => false,
+    );
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: BrioText(message)));
+  }
+
+  Widget _preservedPages() {
+    // IndexedStack keeps every tab mounted. Its scroll position, loaded API
+    // data, form state and nested navigation state survive tab changes.
+    return IndexedStack(
+      index: _selectedIndex,
+      children: <Widget>[
+        _EventFeedPage(
+          profile: _profile,
+          events: _featuredEvents,
+          isLoading: _isLoadingEvents,
+          isRefreshing: _isRefreshingEvents,
+          onRefresh: _refreshProfile,
+          onOpenEvent: _openEvent,
+          onOpenDashboard: _openDashboard,
+        ),
+        const ExploreBoxersScreen(),
+        _RequestsHub(
+          key: ValueKey<int>(_requestsInitialTab),
+          initialTab: _requestsInitialTab,
+        ),
+        const BoxerEventsScreen(),
+        BoxerProfileScreen(
+          profile: _profile,
+          onProfileUpdated: (updatedProfile) {
+            setState(() => _profile = updatedProfile);
+          },
+          onSignOut: _signOut,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+
+      body: SafeArea(child: _preservedPages()),
+
+      bottomNavigationBar: NavigationBar(
+        height: 70,
+
+        selectedIndex: _selectedIndex,
+
+        backgroundColor: AppColors.background,
+
+        indicatorColor: AppColors.goldSoft,
+
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+
+        onDestinationSelected: (index) {
+          setState(() {
+            _selectedIndex = index;
+          });
+        },
+
+        destinations: [
+          NavigationDestination(
+            icon: const Icon(Icons.home_outlined),
+
+            selectedIcon: const Icon(
+              Icons.home_rounded,
+
+              color: AppColors.goldDark,
+            ),
+
+            label: tr('Home', 'Inicio'),
+          ),
+
+          NavigationDestination(
+            icon: const Icon(Icons.search_rounded),
+
+            selectedIcon: const Icon(
+              Icons.manage_search_rounded,
+
+              color: AppColors.goldDark,
+            ),
+
+            label: tr('Explore', 'Explorar'),
+          ),
+
+          NavigationDestination(
+            icon: const Icon(Icons.forum_outlined),
+
+            selectedIcon: const Icon(
+              Icons.forum_rounded,
+
+              color: AppColors.goldDark,
+            ),
+
+            label: tr('Requests', 'Solicitudes'),
+          ),
+
+          NavigationDestination(
+            icon: const Icon(Icons.calendar_month_outlined),
+
+            selectedIcon: const Icon(
+              Icons.calendar_month_rounded,
+
+              color: AppColors.goldDark,
+            ),
+
+            label: tr('Events', 'Eventos'),
+          ),
+
+          NavigationDestination(
+            icon: const Icon(Icons.person_outline_rounded),
+
+            selectedIcon: const Icon(
+              Icons.person_rounded,
+
+              color: AppColors.goldDark,
+            ),
+
+            label: tr('Profile', 'Perfil'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EventFeedPage extends StatelessWidget {
+  const _EventFeedPage({
+    required this.profile,
+    required this.events,
+    required this.isLoading,
+    required this.isRefreshing,
+    required this.onRefresh,
+    required this.onOpenEvent,
+    required this.onOpenDashboard,
+  });
+
+  final BoxerProfile profile;
+  final List<BrioEvent> events;
+  final bool isLoading;
+  final bool isRefreshing;
+  final Future<void> Function() onRefresh;
+  final ValueChanged<BrioEvent> onOpenEvent;
+  final VoidCallback onOpenDashboard;
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      color: AppColors.gold,
+      onRefresh: onRefresh,
+      child: CustomScrollView(
+        key: const PageStorageKey<String>('boxer-event-feed'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverAppBar(
+            pinned: true,
+            automaticallyImplyLeading: false,
+            backgroundColor: AppColors.background,
+            surfaceTintColor: AppColors.background,
+            title: const Row(
+              children: [
+                BrioText(
+                  'BRIO',
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 23,
+                    letterSpacing: 1.8,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                SizedBox(width: 7),
+                Icon(Icons.verified_rounded, color: AppColors.gold, size: 18),
+              ],
+            ),
+            actions: [
+              const LanguageSelectorTile(compact: true),
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: tr('Dashboard', 'Panel'),
+                onPressed: onOpenDashboard,
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.gold,
+                ),
+                icon: const Icon(Icons.grid_view_rounded),
+              ),
+              const SizedBox(width: 14),
+            ],
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(38),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: BrioText(
+                        tr(
+                          'The boxing event feed',
+                          'El feed de eventos de boxeo',
+                        ),
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (isRefreshing)
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          color: AppColors.gold,
+                          strokeWidth: 2,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+              child: Container(
+                padding: const EdgeInsets.all(17),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: <Color>[AppColors.primary, Color(0xFF1A1B2D)],
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          BrioText(
+                            tr(
+                              'Welcome back, ${profile.displayName}',
+                              'Hola, ${profile.displayName}',
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          BrioText(
+                            tr(
+                              'Discover official fights, live cards and results.',
+                              'Descubre peleas oficiales, carteleras en vivo y resultados.',
+                            ),
+                            style: const TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: 10.5,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: AppColors.gold,
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: const Icon(
+                        Icons.local_fire_department_rounded,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (!isLoading && events.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(17, 10, 17, 4),
+                child: Row(
+                  children: [
+                    BrioText(
+                      tr('EVENTS FOR YOU', 'EVENTOS PARA TI'),
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 10,
+                        letterSpacing: 1.25,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const Spacer(),
+                    BrioText(
+                      '${events.length} ${tr('events', 'eventos')}',
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (isLoading)
+            const SliverToBoxAdapter(child: _FeedLoadingState())
+          else if (events.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: _FeedEmptyState(onRefresh: onRefresh),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(0, 8, 0, 30),
+              sliver: SliverList.separated(
+                itemCount: events.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 16),
+                itemBuilder: (context, index) {
+                  final event = events[index];
+                  return _EventPostCard(
+                    event: event,
+                    onTap: () => onOpenEvent(event),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EventPostCard extends StatelessWidget {
+  const _EventPostCard({required this.event, required this.onTap});
+
+  final BrioEvent event;
+  final VoidCallback onTap;
+
+  Color get _statusColor {
+    if (event.isInProgress) return const Color(0xFFE24B4B);
+    if (event.isCompleted) return AppColors.success;
+    if (event.isCancelled) return AppColors.textSecondary;
+    if (!event.registration.isOpen) return AppColors.warning;
+    return AppColors.goldDark;
+  }
+
+  String get _statusText {
+    if (event.isInProgress) return tr('LIVE NOW', 'EN VIVO');
+    if (event.isCompleted) return tr('COMPLETED', 'FINALIZADO');
+    if (event.isCancelled) return tr('CANCELLED', 'CANCELADO');
+    if (!event.registration.isOpen) {
+      return tr('REGISTRATION CLOSED', 'INSCRIPCIÓN CERRADA');
+    }
+    return tr('REGISTRATION OPEN', 'INSCRIPCIÓN ABIERTA');
+  }
+
+  String get _actionText {
+    if (event.isInProgress)
+      return tr('Open live event', 'Abrir evento en vivo');
+    if (event.canRegister) return tr('View and register', 'Ver e inscribirme');
+    if (event.isCompleted) return tr('View results', 'Ver resultados');
+    return tr('View event details', 'Ver detalles del evento');
+  }
+
+  String get _month {
+    final date = DateTime.tryParse(event.schedule.eventDate);
+    if (date == null) return tr('EVENT', 'EVENTO');
+    const en = <String>[
+      'JAN',
+      'FEB',
+      'MAR',
+      'APR',
+      'MAY',
+      'JUN',
+      'JUL',
+      'AUG',
+      'SEP',
+      'OCT',
+      'NOV',
+      'DEC',
+    ];
+    const es = <String>[
+      'ENE',
+      'FEB',
+      'MAR',
+      'ABR',
+      'MAY',
+      'JUN',
+      'JUL',
+      'AGO',
+      'SEP',
+      'OCT',
+      'NOV',
+      'DIC',
+    ];
+    return (AppLocaleController.instance.isSpanish ? es : en)[date.month - 1];
+  }
+
+  String get _day {
+    final date = DateTime.tryParse(event.schedule.eventDate);
+    return date == null ? '--' : date.day.toString().padLeft(2, '0');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final organizer = event.organizer;
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.border),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x0D070815),
+            blurRadius: 22,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 15, 14, 13),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: AppColors.primary,
+                  backgroundImage: organizer.profilePhotoUrl.trim().isNotEmpty
+                      ? NetworkImage(organizer.profilePhotoUrl)
+                      : null,
+                  child: organizer.profilePhotoUrl.trim().isEmpty
+                      ? BrioText(
+                          organizer.displayName.isEmpty
+                              ? 'B'
+                              : organizer.displayName[0].toUpperCase(),
+                          style: const TextStyle(
+                            color: AppColors.gold,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        )
+                      : null,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: BrioText(
+                              organizer.displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          if (organizer.isVerified) ...[
+                            const SizedBox(width: 4),
+                            const Icon(
+                              Icons.verified_rounded,
+                              color: AppColors.goldDark,
+                              size: 16,
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      BrioText(
+                        tr('Official boxing event', 'Evento oficial de boxeo'),
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _statusColor.withValues(alpha: 0.11),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: _statusColor.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: BrioText(
+                    _statusText,
+                    style: TextStyle(
+                      color: _statusColor,
+                      fontSize: 8,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                BrioText(
+                  event.eventName,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 19,
+                    height: 1.18,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                if (event.description.trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  BrioText(
+                    event.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 11.5,
+                      height: 1.45,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          InkWell(
+            onTap: onTap,
+            child: Container(
+              height: 168,
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: <Color>[AppColors.primary, Color(0xFF1B192B)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              child: Stack(
+                children: [
+                  Positioned(
+                    right: -38,
+                    top: -52,
+                    child: Container(
+                      width: 170,
+                      height: 170,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.gold.withValues(alpha: 0.20),
+                          width: 25,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 18,
+                    top: 18,
+                    child: Container(
+                      width: 58,
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      decoration: BoxDecoration(
+                        color: AppColors.white,
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: Column(
+                        children: [
+                          BrioText(
+                            _month,
+                            style: const TextStyle(
+                              color: AppColors.goldDark,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          BrioText(
+                            _day,
+                            style: const TextStyle(
+                              color: AppColors.primary,
+                              fontSize: 22,
+                              height: 1,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 92,
+                    right: 20,
+                    top: 27,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.sports_mma_rounded,
+                              color: AppColors.gold,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: BrioText(
+                                event.eventTypeLabel.toUpperCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppColors.goldSoft,
+                                  fontSize: 11,
+                                  letterSpacing: 1.4,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 17),
+                        _HeroInfo(
+                          icon: Icons.schedule_rounded,
+                          text: event.schedule.startTime,
+                        ),
+                        const SizedBox(height: 8),
+                        _HeroInfo(
+                          icon: Icons.location_on_outlined,
+                          text: event.displayLocation,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    _FeedMetric(
+                      icon: Icons.groups_2_outlined,
+                      value: '${event.statistics.registrationCount}',
+                      label: tr('registered', 'inscritos'),
+                    ),
+                    const SizedBox(width: 14),
+                    _FeedMetric(
+                      icon: Icons.sports_mma_outlined,
+                      value: '${event.statistics.confirmedMatchCount}',
+                      label: tr('matches', 'combates'),
+                    ),
+                    const Spacer(),
+                    BrioText(
+                      event.registration.formattedFee,
+                      style: const TextStyle(
+                        color: AppColors.goldDark,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: onTap,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.gold,
+                      foregroundColor: AppColors.primary,
+                      minimumSize: const Size.fromHeight(50),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                    ),
+                    icon: Icon(
+                      event.isInProgress
+                          ? Icons.sensors_rounded
+                          : Icons.arrow_forward_rounded,
+                    ),
+                    label: BrioText(
+                      _actionText,
+                      style: const TextStyle(fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroInfo extends StatelessWidget {
+  const _HeroInfo({required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, color: AppColors.gold, size: 16),
+        const SizedBox(width: 7),
+        Expanded(
+          child: BrioText(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.white,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FeedMetric extends StatelessWidget {
+  const _FeedMetric({
+    required this.icon,
+    required this.value,
+    required this.label,
+  });
+  final IconData icon;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, color: AppColors.goldDark, size: 17),
+        const SizedBox(width: 5),
+        BrioText(
+          '$value $label',
+          style: const TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FeedLoadingState extends StatelessWidget {
+  const _FeedLoadingState();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 14, 14, 30),
+      height: 310,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(
+                color: AppColors.gold,
+                strokeWidth: 2.5,
+              ),
+            ),
+            const SizedBox(height: 14),
+            BrioText(
+              tr('Loading official events…', 'Cargando eventos oficiales…'),
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedEmptyState extends StatelessWidget {
+  const _FeedEmptyState({required this.onRefresh});
+  final Future<void> Function() onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircleAvatar(
+              radius: 34,
+              backgroundColor: AppColors.goldSoft,
+              child: Icon(
+                Icons.event_busy_outlined,
+                color: AppColors.goldDark,
+                size: 32,
+              ),
+            ),
+            const SizedBox(height: 16),
+            BrioText(
+              tr('No public events yet', 'Aún no hay eventos públicos'),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 6),
+            BrioText(
+              tr(
+                'Published and live events will appear here.',
+                'Los eventos publicados y en vivo aparecerán aquí.',
+              ),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 11.5,
+              ),
+            ),
+            const SizedBox(height: 18),
+            OutlinedButton.icon(
+              onPressed: onRefresh,
+              icon: const Icon(Icons.refresh_rounded),
+              label: BrioText(tr('Refresh events', 'Actualizar eventos')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HomePage extends StatelessWidget {
+  const _HomePage({
+    required this.profile,
+
+    required this.isRefreshing,
+
+    required this.onRefresh,
+
+    required this.onExploreOpponents,
+
+    required this.onFindTrainers,
+
+    required this.onMatchRequests,
+
+    required this.onTrainerRelationship,
+
+    required this.onEvents,
+
+    required this.onPayments,
+
+    required this.onProfile,
+  });
+
+  final BoxerProfile profile;
+
+  final bool isRefreshing;
+
+  final Future<void> Function() onRefresh;
+
+  final VoidCallback onExploreOpponents;
+
+  final VoidCallback onFindTrainers;
+
+  final VoidCallback onMatchRequests;
+
+  final VoidCallback onTrainerRelationship;
+
+  final VoidCallback onEvents;
+
+  final VoidCallback onPayments;
+
+  final VoidCallback onProfile;
+
+  @override
+  Widget build(BuildContext context) {
+    final mediaQuery = MediaQuery.of(context);
+
+    final screenWidth = mediaQuery.size.width;
+
+    final screenHeight = mediaQuery.size.height;
+
+    final compactScreen = screenHeight < 720;
+
+    final horizontalPadding = screenWidth < 370 ? 15.0 : 20.0;
+
+    final sectionSpacing = compactScreen ? 20.0 : 25.0;
+
+    final actionGap = screenWidth < 370 ? 7.0 : 10.0;
+
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+
+      color: AppColors.gold,
+
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+
+        padding: EdgeInsets.fromLTRB(
+          horizontalPadding,
+
+          compactScreen ? 16 : 20,
+
+          horizontalPadding,
+
+          30,
+        ),
+
+        children: [
+          _HomeHeader(
+            profile: profile,
+
+            isRefreshing: isRefreshing,
+
+            onRefresh: onRefresh,
+          ),
+
+          SizedBox(height: sectionSpacing),
+
+          _CompactProfileCard(profile: profile, onTap: onProfile),
+
+          SizedBox(height: sectionSpacing),
+
+          const _SectionTitle(title: 'Quick actions'),
+
+          const SizedBox(height: 12),
+
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+
+            children: [
+              Expanded(
+                child: _QuickAction(
+                  icon: Icons.groups_2_outlined,
+
+                  title: 'Explore',
+
+                  subtitle: 'Opponents',
+
+                  emphasized: true,
+
+                  onTap: onExploreOpponents,
+                ),
+              ),
+
+              SizedBox(width: actionGap),
+
+              Expanded(
+                child: _QuickAction(
+                  icon: Icons.fitness_center_rounded,
+
+                  title: 'Find',
+
+                  subtitle: 'Trainers',
+
+                  onTap: onFindTrainers,
+                ),
+              ),
+
+              SizedBox(width: actionGap),
+
+              Expanded(
+                child: _QuickAction(
+                  icon: Icons.forum_outlined,
+
+                  title: 'My',
+
+                  subtitle: 'Requests',
+
+                  onTap: onMatchRequests,
+                ),
+              ),
+
+              SizedBox(width: actionGap),
+
+              Expanded(
+                child: _QuickAction(
+                  icon: Icons.calendar_month_outlined,
+
+                  title: 'Events',
+
+                  subtitle: 'Explore',
+
+                  onTap: onEvents,
+                ),
+              ),
+            ],
+          ),
+
+          SizedBox(height: sectionSpacing),
+
+          _SectionHeader(
+            title: 'Your activity',
+
+            action: 'View all',
+
+            onAction: onMatchRequests,
+          ),
+
+          const SizedBox(height: 12),
+
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 345) {
+                return Column(
+                  children: [
+                    _ActivityCard(
+                      icon: Icons.sports_mma_outlined,
+
+                      title: 'Match requests',
+
+                      status: 'View requests',
+
+                      buttonText: 'View requests',
+
+                      onTap: onMatchRequests,
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    _ActivityCard(
+                      icon: Icons.fitness_center_rounded,
+
+                      title: 'Trainer status',
+
+                      status: 'View status',
+
+                      buttonText: 'Find trainers',
+
+                      goldAccent: true,
+
+                      onTap: onTrainerRelationship,
+                    ),
+                  ],
+                );
+              }
+
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+
+                children: [
+                  Expanded(
+                    child: _ActivityCard(
+                      icon: Icons.sports_mma_outlined,
+
+                      title: 'Match requests',
+
+                      status: 'View requests',
+
+                      buttonText: 'View requests',
+
+                      onTap: onMatchRequests,
+                    ),
+                  ),
+
+                  const SizedBox(width: 12),
+
+                  Expanded(
+                    child: _ActivityCard(
+                      icon: Icons.fitness_center_rounded,
+
+                      title: 'Trainer status',
+
+                      status: 'View status',
+
+                      buttonText: 'Find trainers',
+
+                      goldAccent: true,
+
+                      onTap: onTrainerRelationship,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+
+          SizedBox(height: sectionSpacing),
+
+          Material(
+            color: AppColors.surfaceWarm,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              onTap: onPayments,
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                padding: const EdgeInsets.all(17),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.goldBorder),
+                ),
+                child: Row(
+                  children: [
+                    const CircleAvatar(
+                      backgroundColor: AppColors.goldSoft,
+                      foregroundColor: AppColors.goldDark,
+                      child: Icon(Icons.receipt_long_rounded),
+                    ),
+                    const SizedBox(width: 13),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          BrioText(
+                            tr('Event payments', 'Pagos de eventos'),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          BrioText(
+                            tr(
+                              'View and continue secure registrations',
+                              'Consulta y continúa tus inscripciones seguras',
+                            ),
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 10.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppColors.goldDark,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HomeHeader extends StatelessWidget {
+  const _HomeHeader({
+    required this.profile,
+
+    required this.isRefreshing,
+
+    required this.onRefresh,
+  });
+
+  final BoxerProfile profile;
+
+  final bool isRefreshing;
+
+  final Future<void> Function() onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+
+            children: [
+              const BrioText(
+                'Welcome back,',
+
+                style: TextStyle(
+                  color: AppColors.textSecondary,
+
+                  fontSize: 12.5,
+
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+
+              const SizedBox(height: 4),
+
+              BrioText(
+                profile.displayName,
+
+                maxLines: 1,
+
+                overflow: TextOverflow.ellipsis,
+
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  color: AppColors.textPrimary,
+
+                  fontSize: width < 370 ? 21 : 24,
+
+                  fontWeight: FontWeight.w700,
+
+                  letterSpacing: -0.6,
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        IconButton(
+          tooltip: translateUi('Refresh'),
+
+          onPressed: isRefreshing ? null : onRefresh,
+
+          icon: isRefreshing
+              ? const SizedBox(
+                  width: 19,
+
+                  height: 19,
+
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+
+                    color: AppColors.gold,
+                  ),
+                )
+              : const Icon(Icons.refresh_rounded, size: 24),
+        ),
+
+        IconButton(
+          tooltip: translateUi('Notifications'),
+
+          onPressed: () {},
+
+          icon: Stack(
+            clipBehavior: Clip.none,
+
+            children: [
+              const Icon(Icons.notifications_none_rounded, size: 26),
+
+              Positioned(
+                right: 1,
+
+                top: 1,
+
+                child: Container(
+                  width: 7,
+
+                  height: 7,
+
+                  decoration: const BoxDecoration(
+                    color: AppColors.gold,
+
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CompactProfileCard extends StatelessWidget {
+  const _CompactProfileCard({required this.profile, required this.onTap});
+
+  final BoxerProfile profile;
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+
+    final details = <String>[
+      if (_hasValue(profile.experienceLevel)) profile.experienceLevel,
+
+      if (_hasValue(profile.stance)) profile.stance,
+
+      if (_hasValue(profile.weightClass)) profile.weightClass,
+    ].join('  •  ');
+
+    return Material(
+      color: AppColors.background,
+
+      borderRadius: BorderRadius.circular(18),
+
+      child: InkWell(
+        onTap: onTap,
+
+        borderRadius: BorderRadius.circular(18),
+
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppColors.background,
+
+            borderRadius: BorderRadius.circular(18),
+
+            border: Border.all(color: AppColors.border),
+
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.primary.withValues(alpha: 0.035),
+
+                blurRadius: 18,
+
+                offset: const Offset(0, 7),
+              ),
+            ],
+          ),
+
+          child: Column(
+            children: [
+              Padding(
+                padding: EdgeInsets.all(width < 370 ? 13 : 16),
+
+                child: Row(
+                  children: [
+                    _ProfileAvatar(
+                      profile: profile,
+
+                      size: width < 370 ? 56 : 64,
+                    ),
+
+                    const SizedBox(width: 14),
+
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+
+                        children: [
+                          BrioText(
+                            profile.displayName,
+
+                            maxLines: 1,
+
+                            overflow: TextOverflow.ellipsis,
+
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(
+                                  fontSize: width < 370 ? 16 : 18,
+
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+
+                          if (details.isNotEmpty) ...[
+                            const SizedBox(height: 5),
+
+                            BrioText(
+                              details,
+
+                              maxLines: 1,
+
+                              overflow: TextOverflow.ellipsis,
+
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
+
+                          if (_hasValue(profile.location)) ...[
+                            const SizedBox(height: 8),
+
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.location_on_outlined,
+
+                                  size: 15,
+
+                                  color: AppColors.textSecondary,
+                                ),
+
+                                const SizedBox(width: 4),
+
+                                Expanded(
+                                  child: BrioText(
+                                    profile.location,
+
+                                    maxLines: 1,
+
+                                    overflow: TextOverflow.ellipsis,
+
+                                    style: const TextStyle(
+                                      color: AppColors.textSecondary,
+
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(width: 8),
+
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+
+                      children: [
+                        _AvailabilityBadge(isAvailable: profile.isAvailable),
+
+                        const SizedBox(height: 15),
+
+                        const Icon(
+                          Icons.arrow_forward_ios_rounded,
+
+                          size: 14,
+
+                          color: AppColors.textSecondary,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              const Divider(height: 1),
+
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _RecordValue(
+                        value: '${profile.wins}',
+
+                        label: 'Wins',
+                      ),
+                    ),
+
+                    const _RecordDivider(),
+
+                    Expanded(
+                      child: _RecordValue(
+                        value: '${profile.losses}',
+
+                        label: 'Losses',
+                      ),
+                    ),
+
+                    const _RecordDivider(),
+
+                    Expanded(
+                      child: _RecordValue(
+                        value: '${profile.draws}',
+
+                        label: 'Draws',
+                      ),
+                    ),
+
+                    const _RecordDivider(),
+
+                    Expanded(
+                      child: _RecordValue(
+                        value: '${profile.knockouts}',
+
+                        label: 'KOs',
+
+                        highlighted: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({
+    required this.icon,
+
+    required this.title,
+
+    required this.subtitle,
+
+    required this.onTap,
+
+    this.emphasized = false,
+
+    this.enabled = true,
+  });
+
+  final IconData icon;
+
+  final String title;
+
+  final String subtitle;
+
+  final VoidCallback onTap;
+
+  final bool emphasized;
+
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+
+    final compact = width < 390;
+
+    final foreground = emphasized
+        ? AppColors.white
+        : enabled
+        ? AppColors.textPrimary
+        : AppColors.textMuted;
+
+    return Material(
+      color: emphasized
+          ? AppColors.primary
+          : enabled
+          ? AppColors.background
+          : AppColors.surface,
+
+      borderRadius: BorderRadius.circular(16),
+
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+
+        borderRadius: BorderRadius.circular(16),
+
+        child: Container(
+          height: compact ? 104 : 116,
+
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 4 : 7,
+
+            vertical: 11,
+          ),
+
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+
+            border: Border.all(
+              color: emphasized ? AppColors.primary : AppColors.border,
+            ),
+          ),
+
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+
+            children: [
+              Icon(
+                icon,
+
+                color: enabled ? AppColors.gold : AppColors.textMuted,
+
+                size: compact ? 23 : 27,
+              ),
+
+              SizedBox(height: compact ? 8 : 11),
+
+              BrioText(
+                title,
+
+                maxLines: 1,
+
+                overflow: TextOverflow.ellipsis,
+
+                textAlign: TextAlign.center,
+
+                style: TextStyle(
+                  color: foreground,
+
+                  fontSize: compact ? 10.5 : 12,
+
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+
+              const SizedBox(height: 3),
+
+              BrioText(
+                subtitle,
+
+                maxLines: 1,
+
+                overflow: TextOverflow.ellipsis,
+
+                textAlign: TextAlign.center,
+
+                style: TextStyle(
+                  color: emphasized
+                      ? const Color(0xFFD9DAE1)
+                      : enabled
+                      ? AppColors.textSecondary
+                      : AppColors.textMuted,
+
+                  fontSize: compact ? 8.2 : 9.8,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActivityCard extends StatelessWidget {
+  const _ActivityCard({
+    required this.icon,
+
+    required this.title,
+
+    required this.status,
+
+    required this.buttonText,
+
+    required this.onTap,
+
+    this.goldAccent = false,
+  });
+
+  final IconData icon;
+
+  final String title;
+
+  final String status;
+
+  final String buttonText;
+
+  final VoidCallback onTap;
+
+  final bool goldAccent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(15),
+
+      decoration: BoxDecoration(
+        color: goldAccent ? AppColors.surfaceWarm : AppColors.background,
+
+        borderRadius: BorderRadius.circular(17),
+
+        border: Border.all(
+          color: goldAccent ? AppColors.goldBorder : AppColors.border,
+        ),
+      ),
+
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+
+        crossAxisAlignment: CrossAxisAlignment.start,
+
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 35,
+
+                height: 35,
+
+                decoration: BoxDecoration(
+                  color: AppColors.goldSoft,
+
+                  shape: BoxShape.circle,
+
+                  border: Border.all(color: AppColors.goldBorder),
+                ),
+
+                child: Icon(icon, size: 17, color: AppColors.goldDark),
+              ),
+
+              const Spacer(),
+
+              const Icon(
+                Icons.arrow_forward_ios_rounded,
+
+                size: 13,
+
+                color: AppColors.textMuted,
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+
+          BrioText(
+            title,
+
+            maxLines: 1,
+
+            overflow: TextOverflow.ellipsis,
+
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+
+              fontSize: 13.5,
+
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+
+          const SizedBox(height: 7),
+
+          BrioText(
+            status,
+
+            style: const TextStyle(
+              color: AppColors.goldDark,
+
+              fontSize: 11,
+
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          SizedBox(
+            width: double.infinity,
+
+            height: 39,
+
+            child: ElevatedButton(
+              onPressed: onTap,
+
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+
+                foregroundColor: AppColors.white,
+
+                elevation: 0,
+
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+
+              child: BrioText(
+                buttonText,
+
+                maxLines: 1,
+
+                overflow: TextOverflow.ellipsis,
+
+                style: const TextStyle(
+                  fontSize: 10.5,
+
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return BrioText(
+      title,
+
+      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+        color: AppColors.textPrimary,
+
+        fontSize: 18,
+
+        fontWeight: FontWeight.w700,
+
+        letterSpacing: -0.3,
+      ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    required this.title,
+
+    required this.action,
+
+    required this.onAction,
+  });
+
+  final String title;
+
+  final String action;
+
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(child: _SectionTitle(title: title)),
+
+        TextButton(
+          onPressed: onAction,
+
+          style: TextButton.styleFrom(
+            foregroundColor: AppColors.goldDark,
+
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+          ),
+
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+
+            children: [
+              BrioText(
+                action,
+
+                style: const TextStyle(
+                  fontSize: 12,
+
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+
+              const SizedBox(width: 3),
+
+              const Icon(Icons.arrow_forward_ios_rounded, size: 12),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SmallIconBox extends StatelessWidget {
+  const _SmallIconBox({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 45,
+
+      height: 45,
+
+      decoration: BoxDecoration(
+        color: AppColors.goldSoft,
+
+        borderRadius: BorderRadius.circular(13),
+
+        border: Border.all(color: AppColors.goldBorder),
+      ),
+
+      child: Icon(icon, color: AppColors.goldDark, size: 22),
+    );
+  }
+}
+
+class _RequestsHub extends StatelessWidget {
+  const _RequestsHub({required this.initialTab, super.key});
+
+  final int initialTab;
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 3,
+
+      initialIndex: initialTab,
+
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
+
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+
+              children: [
+                BrioText(
+                  'Requests',
+
+                  style: Theme.of(context).textTheme.headlineLarge,
+                ),
+
+                const SizedBox(height: 8),
+
+                BrioText(
+                  'Manage matches, trainers and event registrations.',
+
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                const TabBar(
+                  labelColor: AppColors.textPrimary,
+
+                  unselectedLabelColor: AppColors.textSecondary,
+
+                  indicatorColor: AppColors.gold,
+
+                  indicatorWeight: 3,
+
+                  indicatorSize: TabBarIndicatorSize.tab,
+
+                  dividerColor: AppColors.divider,
+
+                  tabs: [
+                    Tab(text: 'Matches'),
+
+                    Tab(text: 'Trainer'),
+
+                    Tab(text: 'Events'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const Expanded(
+            child: TabBarView(
+              children: [
+                MatchRequestsScreen(),
+
+                TrainerRelationshipsScreen(viewerRole: 'boxer'),
+
+                BoxerEventRegistrationsScreen(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecordValue extends StatelessWidget {
+  const _RecordValue({
+    required this.value,
+
+    required this.label,
+
+    this.highlighted = false,
+  });
+
+  final String value;
+
+  final String label;
+
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+
+      children: [
+        BrioText(
+          value,
+
+          style: TextStyle(
+            color: highlighted ? AppColors.goldDark : AppColors.textPrimary,
+
+            fontSize: 18,
+
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+
+        const SizedBox(height: 4),
+
+        BrioText(
+          label,
+
+          style: const TextStyle(color: AppColors.textSecondary, fontSize: 10),
+        ),
+      ],
+    );
+  }
+}
+
+class _RecordDivider extends StatelessWidget {
+  const _RecordDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(width: 1, height: 34, color: AppColors.divider);
+  }
+}
+
+class _AvailabilityBadge extends StatelessWidget {
+  const _AvailabilityBadge({required this.isAvailable});
+
+  final bool isAvailable;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+
+      decoration: BoxDecoration(
+        color: isAvailable ? AppColors.successSoft : AppColors.surfaceMuted,
+
+        borderRadius: BorderRadius.circular(100),
+      ),
+
+      child: BrioText(
+        isAvailable ? 'Available' : 'Unavailable',
+
+        style: TextStyle(
+          color: isAvailable
+              ? const Color(0xFF27764B)
+              : AppColors.textSecondary,
+
+          fontSize: 9,
+
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileAvatar extends StatelessWidget {
+  const _ProfileAvatar({
+    required this.profile,
+
+    required this.size,
+
+    this.darkFallback = false,
+  });
+
+  final BoxerProfile profile;
+
+  final double size;
+
+  final bool darkFallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final imageUrl = profile.profileImageUrl;
+
+    if (imageUrl != null && imageUrl.trim().isNotEmpty) {
+      return ClipOval(
+        child: Image.network(
+          imageUrl,
+
+          width: size,
+
+          height: size,
+
+          fit: BoxFit.cover,
+
+          errorBuilder: (_, __, ___) {
+            return _InitialsAvatar(
+              initials: profile.initials,
+
+              size: size,
+
+              dark: darkFallback,
+            );
+          },
+        ),
+      );
+    }
+
+    return _InitialsAvatar(
+      initials: profile.initials,
+
+      size: size,
+
+      dark: darkFallback,
+    );
+  }
+}
+
+class _InitialsAvatar extends StatelessWidget {
+  const _InitialsAvatar({
+    required this.initials,
+
+    required this.size,
+
+    required this.dark,
+  });
+
+  final String initials;
+
+  final double size;
+
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+
+      height: size,
+
+      alignment: Alignment.center,
+
+      decoration: BoxDecoration(
+        color: dark ? AppColors.primary : AppColors.goldSoft,
+
+        shape: BoxShape.circle,
+
+        border: dark ? null : Border.all(color: AppColors.goldBorder),
+      ),
+
+      child: BrioText(
+        initials,
+
+        style: TextStyle(
+          color: dark ? AppColors.white : AppColors.textPrimary,
+
+          fontSize: size * 0.31,
+
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+bool _hasValue(String value) {
+  final normalized = value.trim().toLowerCase();
+
+  return normalized.isNotEmpty &&
+      normalized != 'not set' &&
+      normalized != 'not provided' &&
+      normalized != 'location not set';
+}

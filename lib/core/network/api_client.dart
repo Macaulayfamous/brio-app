@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../localization/app_locale.dart';
+
 class ApiException implements Exception {
   const ApiException({
     required this.message,
@@ -48,13 +50,11 @@ class ApiClient {
       return _handleResponse(response);
     } on SocketException {
       throw const ApiException(
-        message:
-            'No internet connection. Check your network and try again.',
+        message: 'No internet connection. Check your network and try again.',
       );
     } on HttpException {
       throw const ApiException(
-        message:
-            'Brio could not reach the server. Please try again.',
+        message: 'Brio could not reach the server. Please try again.',
       );
     } on FormatException {
       throw const ApiException(
@@ -90,13 +90,11 @@ class ApiClient {
       return _handleResponse(response);
     } on SocketException {
       throw const ApiException(
-        message:
-            'No internet connection. Check your network and try again.',
+        message: 'No internet connection. Check your network and try again.',
       );
     } on HttpException {
       throw const ApiException(
-        message:
-            'Brio could not reach the server. Please try again.',
+        message: 'Brio could not reach the server. Please try again.',
       );
     } on FormatException {
       throw const ApiException(
@@ -132,13 +130,11 @@ class ApiClient {
       return _handleResponse(response);
     } on SocketException {
       throw const ApiException(
-        message:
-            'No internet connection. Check your network and try again.',
+        message: 'No internet connection. Check your network and try again.',
       );
     } on HttpException {
       throw const ApiException(
-        message:
-            'Brio could not reach the server. Please try again.',
+        message: 'Brio could not reach the server. Please try again.',
       );
     } on FormatException {
       throw const ApiException(
@@ -149,6 +145,37 @@ class ApiClient {
     } catch (_) {
       throw const ApiException(
         message: 'Something went wrong. Please try again.',
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> delete(
+    String url, {
+    String? accessToken,
+    Map<String, String>? headers,
+  }) async {
+    try {
+      final response = await _client
+          .delete(
+            Uri.parse(url),
+            headers: _buildHeaders(
+              accessToken: accessToken,
+              additionalHeaders: headers,
+            ),
+          )
+          .timeout(requestTimeout);
+      return _handleResponse(response);
+    } on SocketException {
+      throw ApiException(
+        message: translateUi(
+          'No internet connection. Check your network and try again.',
+        ),
+      );
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw ApiException(
+        message: translateUi('Something went wrong. Please try again.'),
       );
     }
   }
@@ -166,9 +193,7 @@ class ApiClient {
     };
   }
 
-  Map<String, dynamic> _handleResponse(
-    http.Response response,
-  ) {
+  Map<String, dynamic> _handleResponse(http.Response response) {
     Map<String, dynamic> decodedBody = <String, dynamic>{};
 
     if (response.body.trim().isNotEmpty) {
@@ -192,10 +217,7 @@ class ApiClient {
       return decodedBody;
     }
 
-    final message = _extractErrorMessage(
-      decodedBody,
-      response.statusCode,
-    );
+    final message = _extractErrorMessage(decodedBody, response.statusCode);
 
     throw ApiException(
       message: message,
@@ -204,35 +226,30 @@ class ApiClient {
     );
   }
 
-  String _extractErrorMessage(
-    Map<String, dynamic> body,
-    int statusCode,
-  ) {
-    final possibleMessage =
-        body['message'] ?? body['error'] ?? body['detail'];
+  String _extractErrorMessage(Map<String, dynamic> body, int statusCode) {
+    final possibleMessage = body['message'] ?? body['error'] ?? body['detail'];
 
-    if (possibleMessage is String &&
-        possibleMessage.trim().isNotEmpty) {
-      return possibleMessage.trim();
+    if (possibleMessage is String && possibleMessage.trim().isNotEmpty) {
+      return translateUi(possibleMessage.trim());
     }
 
     if (statusCode == 400) {
-      return 'Check the information you entered and try again.';
+      return translateUi('Check the information you entered and try again.');
     }
 
     if (statusCode == 401 || statusCode == 403) {
-      return 'Your session is invalid or has expired.';
+      return translateUi('Your session is invalid or has expired.');
     }
 
     if (statusCode == 404) {
-      return 'The requested Brio service was not found.';
+      return translateUi('The requested Brio service was not found.');
     }
 
     if (statusCode >= 500) {
-      return 'Brio is temporarily unavailable. Please try again.';
+      return translateUi('Brio is temporarily unavailable. Please try again.');
     }
 
-    return 'The request could not be completed.';
+    return translateUi('The request could not be completed.');
   }
 
   void close() {

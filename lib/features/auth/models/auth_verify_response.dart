@@ -33,10 +33,7 @@ class AuthVerifyResponse {
     final tokens = _extractTokens(json, data);
 
     return AuthVerifyResponse(
-      success: _readBool(
-        json['success'] ?? data['success'],
-        fallback: true,
-      ),
+      success: _readBool(json['success'] ?? data['success'], fallback: true),
       message: _readString(
         json['message'] ?? data['message'],
         fallback: 'Authentication successful.',
@@ -72,9 +69,7 @@ class AuthVerifyResponse {
         data['email'] ?? json['email'],
         fallback: fallbackEmail,
       ),
-      role: _readNullableString(
-        data['role'] ?? json['role'] ?? fallbackRole,
-      ),
+      role: _readNullableString(data['role'] ?? json['role'] ?? fallbackRole),
       isNewUser: _readBool(
         data['isNewUser'] ??
             json['isNewUser'] ??
@@ -85,9 +80,7 @@ class AuthVerifyResponse {
     );
   }
 
-  static Map<String, dynamic> _extractData(
-    Map<String, dynamic> json,
-  ) {
+  static Map<String, dynamic> _extractData(Map<String, dynamic> json) {
     final value = json['data'];
 
     if (value is Map<String, dynamic>) {
@@ -127,10 +120,7 @@ class AuthVerifyResponse {
     return <String, dynamic>{};
   }
 
-  static bool _readBool(
-    dynamic value, {
-    required bool fallback,
-  }) {
+  static bool _readBool(dynamic value, {required bool fallback}) {
     if (value is bool) {
       return value;
     }
@@ -148,10 +138,7 @@ class AuthVerifyResponse {
     return fallback;
   }
 
-  static String _readString(
-    dynamic value, {
-    required String fallback,
-  }) {
+  static String _readString(dynamic value, {required String fallback}) {
     if (value is String && value.trim().isNotEmpty) {
       return value.trim();
     }

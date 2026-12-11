@@ -18,10 +18,7 @@ class AuthStartResponse {
     final data = _extractData(json);
 
     return AuthStartResponse(
-      success: _readBool(
-        json['success'] ?? data['success'],
-        fallback: true,
-      ),
+      success: _readBool(json['success'] ?? data['success'], fallback: true),
       message: _readString(
         json['message'] ?? data['message'],
         fallback: 'A verification code has been sent.',
@@ -39,9 +36,7 @@ class AuthStartResponse {
     );
   }
 
-  static Map<String, dynamic> _extractData(
-    Map<String, dynamic> json,
-  ) {
+  static Map<String, dynamic> _extractData(Map<String, dynamic> json) {
     final value = json['data'];
 
     if (value is Map<String, dynamic>) {
@@ -55,10 +50,7 @@ class AuthStartResponse {
     return <String, dynamic>{};
   }
 
-  static bool _readBool(
-    dynamic value, {
-    required bool fallback,
-  }) {
+  static bool _readBool(dynamic value, {required bool fallback}) {
     if (value is bool) {
       return value;
     }
@@ -76,10 +68,7 @@ class AuthStartResponse {
     return fallback;
   }
 
-  static String _readString(
-    dynamic value, {
-    required String fallback,
-  }) {
+  static String _readString(dynamic value, {required String fallback}) {
     if (value is String && value.trim().isNotEmpty) {
       return value.trim();
     }

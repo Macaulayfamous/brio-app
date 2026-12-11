@@ -4,9 +4,7 @@ import '../models/auth_start_response.dart';
 import '../models/auth_verify_response.dart';
 
 class AuthService {
-  AuthService({
-    ApiClient? apiClient,
-  }) : _apiClient = apiClient ?? ApiClient();
+  AuthService({ApiClient? apiClient}) : _apiClient = apiClient ?? ApiClient();
 
   final ApiClient _apiClient;
 
@@ -19,16 +17,10 @@ class AuthService {
 
     final response = await _apiClient.post(
       ApiEndpoints.signupStart,
-      body: <String, dynamic>{
-        'email': normalizedEmail,
-        'role': normalizedRole,
-      },
+      body: <String, dynamic>{'email': normalizedEmail, 'role': normalizedRole},
     );
 
-    return AuthStartResponse.fromJson(
-      response,
-      fallbackEmail: normalizedEmail,
-    );
+    return AuthStartResponse.fromJson(response, fallbackEmail: normalizedEmail);
   }
 
   Future<AuthVerifyResponse> verifySignup({
@@ -60,22 +52,15 @@ class AuthService {
     );
   }
 
-  Future<AuthStartResponse> startSignin({
-    required String email,
-  }) async {
+  Future<AuthStartResponse> startSignin({required String email}) async {
     final normalizedEmail = email.trim().toLowerCase();
 
     final response = await _apiClient.post(
       ApiEndpoints.signinStart,
-      body: <String, dynamic>{
-        'email': normalizedEmail,
-      },
+      body: <String, dynamic>{'email': normalizedEmail},
     );
 
-    return AuthStartResponse.fromJson(
-      response,
-      fallbackEmail: normalizedEmail,
-    );
+    return AuthStartResponse.fromJson(response, fallbackEmail: normalizedEmail);
   }
 
   Future<AuthVerifyResponse> verifySignin({

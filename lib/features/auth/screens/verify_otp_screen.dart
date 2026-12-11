@@ -1,13 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/localization/app_locale.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/services/biometric_service.dart';
 import '../../../core/services/session_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../boxer/screens/boxer_home_screen.dart';
 import '../../boxer/screens/boxer_profile_setup_screen.dart';
 import '../../boxer/services/boxer_service.dart';
+import '../../organizer/screens/organizer_profile_setup_screen.dart';
+import '../../organizer/screens/organizer_home_screen.dart';
+import '../../organizer/services/organizer_service.dart';
+import '../../trainer/screens/trainer_home_screen.dart';
+import '../../trainer/screens/trainer_profile_setup_screen.dart';
+import '../../trainer/services/trainer_service.dart';
 import '../services/auth_service.dart';
+import '../widgets/auth_ui.dart';
 
 class VerifyOtpScreen extends StatefulWidget {
   const VerifyOtpScreen({
@@ -29,21 +38,28 @@ class VerifyOtpScreen extends StatefulWidget {
   }
 }
 
-class _VerifyOtpScreenState
-    extends State<VerifyOtpScreen> {
-  final GlobalKey<FormState> _formKey =
-      GlobalKey<FormState>();
+class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  final TextEditingController _otpController =
-      TextEditingController();
+  final TextEditingController _otpController = TextEditingController();
 
   late final AuthService _authService;
   late final BoxerService _boxerService;
+  late final TrainerService _trainerService;
+  late final OrganizerService _organizerService;
 
   bool _isVerifying = false;
   bool _isResending = false;
 
   int _resendSeconds = 30;
+
+  /// Codes are valid for 15 minutes (server rule); shown so nobody types an
+  /// expired code without knowing.
+  static const int _codeLifetimeSeconds = 15 * 60;
+  int _codeSecondsLeft = _codeLifetimeSeconds;
+
+  /// Cognito sessions are single-use: a resend or a wrong code gives a new one.
+  late String? _session = widget.session;
 
   @override
   void initState() {
@@ -51,6 +67,8 @@ class _VerifyOtpScreenState
 
     _authService = AuthService();
     _boxerService = BoxerService();
+    _trainerService = TrainerService();
+    _organizerService = OrganizerService();
 
     _startResendCountdown();
   }
@@ -61,39 +79,142 @@ class _VerifyOtpScreenState
 
     _authService.dispose();
     _boxerService.dispose();
+    _trainerService.dispose();
+    _organizerService.dispose();
 
     super.dispose();
   }
 
+  bool _ticking = false;
+
+  /// One timer for both the resend delay and the code's remaining life.
   Future<void> _startResendCountdown() async {
-    while (mounted && _resendSeconds > 0) {
-      await Future<void>.delayed(
-        const Duration(seconds: 1),
-      );
+    if (_ticking) return;
+    _ticking = true;
+    while (mounted && (_resendSeconds > 0 || _codeSecondsLeft > 0)) {
+      await Future<void>.delayed(const Duration(seconds: 1));
 
       if (!mounted) {
         return;
       }
 
       setState(() {
-        _resendSeconds -= 1;
+        if (_resendSeconds > 0) _resendSeconds -= 1;
+        if (_codeSecondsLeft > 0) _codeSecondsLeft -= 1;
       });
     }
+    _ticking = false;
   }
+
+  /// UAT V3-005: paste the whole code in one tap (from the email app).
+  Future<void> _pasteCode() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final match = RegExp(r'(?<!\d)\d{4}(?!\d)').firstMatch(data?.text ?? '');
+    if (!mounted) return;
+    if (match == null) {
+      _showMessage(
+        tr(
+          'Copy the 4-digit code from the email first.',
+          'Primero copia el código de 4 dígitos del correo.',
+        ),
+      );
+      return;
+    }
+    final code = match.group(0)!;
+    _otpController.value = TextEditingValue(
+      text: code,
+      selection: TextSelection.collapsed(offset: code.length),
+    );
+    setState(() {});
+    if (!_isVerifying) _verifyOtp();
+  }
+
+  /// After the first successful sign-in, offer fingerprint / face sign-in
+  /// once (opt-in). The email code always stays available.
+  Future<void> _maybeOfferBiometric() async {
+    if (await SessionService.wasBiometricOffered()) return;
+    if (await SessionService.isBiometricEnabled()) return;
+    if (!await BiometricService.isAvailable()) return;
+    await SessionService.markBiometricOffered();
+    if (!mounted) return;
+    final enable = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: AppColors.white,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.fingerprint_rounded,
+                size: 44,
+                color: AppColors.primary,
+              ),
+              const SizedBox(height: 12),
+              BrioText(
+                tr(
+                  'Sign in faster next time?',
+                  '¿Entrar más rápido la próxima vez?',
+                ),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              BrioText(
+                tr(
+                  'Use your fingerprint or face instead of an email code. You can turn this off any time from your profile menu.',
+                  'Usa tu huella o tu rostro en lugar de un código por correo. Puedes desactivarlo cuando quieras desde el menú de tu perfil.',
+                ),
+                style: authSubStyle,
+              ),
+              const SizedBox(height: 22),
+              BrioButton(
+                label: tr('Turn on', 'Activar'),
+                onPressed: () => Navigator.pop(sheetContext, true),
+              ),
+              const SizedBox(height: 10),
+              BrioButton(
+                outlined: true,
+                label: tr('Not now', 'Ahora no'),
+                onPressed: () => Navigator.pop(sheetContext, false),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (enable != true || !mounted) return;
+    if (await BiometricService.authenticate()) {
+      await SessionService.enableBiometric();
+    }
+  }
+
 
   String? _validateOtp(String? value) {
     final otp = value?.trim() ?? '';
 
     if (otp.isEmpty) {
-      return 'Enter the verification code';
+      return tr(
+        'Enter the verification code',
+        'Ingresa el código de verificación',
+      );
     }
 
     if (otp.length != 4) {
-      return 'Enter the 4-digit code';
+      return tr('Enter the 4-digit code', 'Ingresa el código de 4 dígitos');
     }
 
     if (int.tryParse(otp) == null) {
-      return 'The code must contain only numbers';
+      return tr(
+        'The code must contain only numbers',
+        'El código solo debe contener números',
+      );
     }
 
     return null;
@@ -102,18 +223,16 @@ class _VerifyOtpScreenState
   Future<void> _verifyOtp() async {
     FocusScope.of(context).unfocus();
 
-    final isValid =
-        _formKey.currentState?.validate() ?? false;
+    final isValid = _formKey.currentState?.validate() ?? false;
 
     if (!isValid || _isVerifying) {
       return;
     }
 
-    final currentSession = widget.session;
+    final currentSession = _session;
 
     if (!widget.isCreatingAccount &&
-        (currentSession == null ||
-            currentSession.trim().isEmpty)) {
+        (currentSession == null || currentSession.trim().isEmpty)) {
       _showMessage(
         'The sign-in session is missing. Please request a new code.',
       );
@@ -141,14 +260,11 @@ class _VerifyOtpScreenState
 
       if (!response.hasValidSession) {
         throw const ApiException(
-          message:
-              'Brio did not return a valid session. Please try again.',
+          message: 'Brio did not return a valid session. Please try again.',
         );
       }
 
-      final resolvedRole = _resolveRole(
-        response.role,
-      );
+      final resolvedRole = _resolveRole(response.role);
 
       await SessionService.saveSession(
         accessToken: response.accessToken,
@@ -162,13 +278,24 @@ class _VerifyOtpScreenState
         return;
       }
 
-      await _openCorrectDestination(
-        role: resolvedRole,
-      );
+      await _maybeOfferBiometric();
+
+      if (!mounted) {
+        return;
+      }
+
+      await _openCorrectDestination(role: resolvedRole);
     } on ApiException catch (error) {
       if (!mounted) {
         return;
       }
+
+      // A wrong code comes back with a fresh session for the next attempt.
+      final nextSession = error.responseBody?['session']?.toString().trim();
+      if (nextSession != null && nextSession.isNotEmpty) {
+        _session = nextSession;
+      }
+      _otpController.clear();
 
       _showMessage(error.message);
     } catch (_) {
@@ -176,9 +303,7 @@ class _VerifyOtpScreenState
         return;
       }
 
-      _showMessage(
-        'The code could not be verified. Please try again.',
-      );
+      _showMessage('The code could not be verified. Please try again.');
     } finally {
       if (mounted) {
         setState(() {
@@ -189,28 +314,44 @@ class _VerifyOtpScreenState
   }
 
   String _resolveRole(String? responseRole) {
-    final normalizedResponseRole =
-        responseRole?.trim().toLowerCase() ?? '';
+    final normalizedResponseRole = responseRole?.trim().toLowerCase() ?? '';
 
     if (normalizedResponseRole.isNotEmpty) {
-      return normalizedResponseRole;
+      return _normalizeRole(normalizedResponseRole);
     }
 
-    final selectedRole =
-        widget.role?.trim().toLowerCase() ?? '';
+    final selectedRole = widget.role?.trim().toLowerCase() ?? '';
 
     if (selectedRole.isNotEmpty) {
-      return selectedRole;
+      return _normalizeRole(selectedRole);
     }
 
     return 'boxer';
   }
 
-  Future<void> _openCorrectDestination({
-    required String role,
-  }) async {
+  String _normalizeRole(String role) {
+    final normalized = role.trim().toLowerCase();
+
+    if (normalized == 'promoter' || normalized == 'organization') {
+      return 'organizer';
+    }
+
+    return normalized;
+  }
+
+  Future<void> _openCorrectDestination({required String role}) async {
     if (role == 'boxer') {
       await _openBoxerDestination();
+      return;
+    }
+
+    if (role == 'trainer') {
+      await _openTrainerDestination();
+      return;
+    }
+
+    if (role == 'organizer') {
+      await _openOrganizerDestination();
       return;
     }
 
@@ -218,15 +359,12 @@ class _VerifyOtpScreenState
       return;
     }
 
-    _showMessage(
-      'The $role experience will be connected next.',
-    );
+    _showMessage('This account role is not supported.');
   }
 
   Future<void> _openBoxerDestination() async {
     try {
-      final boxerProfile =
-          await _boxerService.getMyProfile();
+      final boxerProfile = await _boxerService.getMyProfile();
 
       if (!mounted) {
         return;
@@ -234,9 +372,7 @@ class _VerifyOtpScreenState
 
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute<void>(
-          builder: (_) => BoxerHomeScreen(
-            initialProfile: boxerProfile,
-          ),
+          builder: (_) => BoxerHomeScreen(initialProfile: boxerProfile),
         ),
         (route) => false,
       );
@@ -247,8 +383,7 @@ class _VerifyOtpScreenState
 
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute<void>(
-          builder: (_) =>
-              const BoxerProfileSetupScreen(),
+          builder: (_) => const BoxerProfileSetupScreen(),
         ),
         (route) => false,
       );
@@ -265,6 +400,103 @@ class _VerifyOtpScreenState
     }
   }
 
+  Future<void> _openTrainerDestination() async {
+    try {
+      final trainerProfile = await _trainerService.getMyProfile();
+
+      if (!mounted) {
+        return;
+      }
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => TrainerHomeScreen(initialProfile: trainerProfile),
+        ),
+        (route) => false,
+      );
+    } on TrainerProfileNotFoundException {
+      if (!mounted) {
+        return;
+      }
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => const TrainerProfileSetupScreen(),
+        ),
+        (route) => false,
+      );
+    } on ApiException catch (error) {
+      if (error.statusCode == 401 || error.statusCode == 403) {
+        await SessionService.clearSession();
+      }
+
+      if (!mounted) {
+        return;
+      }
+
+      _showMessage(error.message);
+    }
+  }
+
+  Future<void> _openOrganizerDestination() async {
+    try {
+      final profile = await _organizerService.getMyProfile();
+
+      if (!mounted) {
+        return;
+      }
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => OrganizerHomeScreen(profile: profile),
+        ),
+        (route) => false,
+      );
+    } on OrganizerProfileNotFoundException {
+      if (!mounted) {
+        return;
+      }
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => const OrganizerProfileSetupScreen(),
+        ),
+        (route) => false,
+      );
+    } on ApiException catch (error) {
+      if (error.statusCode == 404) {
+        if (!mounted) {
+          return;
+        }
+
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute<void>(
+            builder: (_) => const OrganizerProfileSetupScreen(),
+          ),
+          (route) => false,
+        );
+
+        return;
+      }
+
+      if (error.statusCode == 401 || error.statusCode == 403) {
+        await SessionService.clearSession();
+      }
+
+      if (!mounted) {
+        return;
+      }
+
+      _showMessage(error.message);
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+
+      _showMessage('The organizer profile could not be loaded.');
+    }
+  }
+
   Future<void> _resendCode() async {
     if (_isResending || _resendSeconds > 0) {
       return;
@@ -275,16 +507,19 @@ class _VerifyOtpScreenState
     });
 
     try {
-      if (widget.isCreatingAccount) {
-        await _authService.startSignup(
-          email: widget.email,
-          role: widget.role ?? 'boxer',
-        );
-      } else {
-        await _authService.startSignin(
-          email: widget.email,
-        );
+      final started = widget.isCreatingAccount
+          ? await _authService.startSignup(
+              email: widget.email,
+              role: widget.role ?? 'boxer',
+            )
+          : await _authService.startSignin(email: widget.email);
+
+      // The new code belongs to the new session; the old one no longer works.
+      final fresh = started.session?.trim();
+      if (fresh != null && fresh.isNotEmpty) {
+        _session = fresh;
       }
+      _otpController.clear();
 
       if (!mounted) {
         return;
@@ -292,13 +527,12 @@ class _VerifyOtpScreenState
 
       setState(() {
         _resendSeconds = 30;
+        _codeSecondsLeft = _codeLifetimeSeconds;
       });
 
       _startResendCountdown();
 
-      _showMessage(
-        'A new verification code has been sent.',
-      );
+      _showMessage('A new verification code has been sent.');
     } on ApiException catch (error) {
       if (!mounted) {
         return;
@@ -310,9 +544,7 @@ class _VerifyOtpScreenState
         return;
       }
 
-      _showMessage(
-        'The code could not be resent. Please try again.',
-      );
+      _showMessage('The code could not be resent. Please try again.');
     } finally {
       if (mounted) {
         setState(() {
@@ -325,11 +557,7 @@ class _VerifyOtpScreenState
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-        ),
-      );
+      ..showSnackBar(SnackBar(content: BrioText(message)));
   }
 
   String get _maskedEmail {
@@ -355,552 +583,321 @@ class _VerifyOtpScreenState
 
   @override
   Widget build(BuildContext context) {
-    final mediaQuery = MediaQuery.of(context);
-
-    final screenWidth = mediaQuery.size.width;
-    final screenHeight = mediaQuery.size.height;
-
-    final compactScreen = screenHeight < 700;
-
-    final horizontalPadding =
-        screenWidth < 370 ? 20.0 : 26.0;
-
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
+    final code = _otpController.text;
+    return AuthLayout(
+      title: tr('Enter your code', 'Ingresa tu código'),
+      subtitle: Text.rich(
+        TextSpan(
+          style: authSubStyle,
           children: [
-            Expanded(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior
-                        .onDrag,
-                physics:
-                    const BouncingScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPadding,
-                  18,
-                  horizontalPadding,
-                  32,
-                ),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
-                    children: [
-                      _TopBar(
-                        onBack: () {
-                          Navigator.of(context).pop();
-                        },
-                      ),
-
-                      SizedBox(
-                        height:
-                            compactScreen ? 46 : 66,
-                      ),
-
-                      const _VerificationMark(),
-
-                      SizedBox(
-                        height:
-                            compactScreen ? 34 : 48,
-                      ),
-
-                      Text(
-                        'Enter your\nverification code.',
-                        style: Theme.of(context)
-                            .textTheme
-                            .displayMedium
-                            ?.copyWith(
-                              color:
-                                  AppColors.textPrimary,
-                              fontSize:
-                                  screenWidth < 370
-                                      ? 38
-                                      : 44,
-                              fontWeight:
-                                  FontWeight.w700,
-                              height: 0.98,
-                              letterSpacing: -1.5,
-                            ),
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      ConstrainedBox(
-                        constraints:
-                            const BoxConstraints(
-                          maxWidth: 420,
-                        ),
-                        child: Text(
-                          'We sent a 4-digit code to $_maskedEmail.',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyLarge
-                              ?.copyWith(
-                                color: AppColors
-                                    .textSecondary,
-                                fontSize: 15,
-                                height: 1.5,
-                              ),
-                        ),
-                      ),
-
-                      SizedBox(
-                        height:
-                            compactScreen ? 38 : 52,
-                      ),
-
-                      const Text(
-                        'Verification code',
-                        style: TextStyle(
-                          color:
-                              AppColors.textPrimary,
-                          fontSize: 13,
-                          fontWeight:
-                              FontWeight.w700,
-                        ),
-                      ),
-
-                      const SizedBox(height: 10),
-
-                      TextFormField(
-                        controller:
-                            _otpController,
-                        validator: _validateOtp,
-                        keyboardType:
-                            TextInputType.number,
-                        textInputAction:
-                            TextInputAction.done,
-                        textAlign: TextAlign.center,
-                        maxLength: 4,
-                        autofocus: true,
-                        inputFormatters: [
-                          FilteringTextInputFormatter
-                              .digitsOnly,
-                          LengthLimitingTextInputFormatter(
-                            4,
-                          ),
-                        ],
-                        style: const TextStyle(
-                          color:
-                              AppColors.textPrimary,
-                          fontSize: 28,
-                          fontWeight:
-                              FontWeight.w800,
-                          letterSpacing: 14,
-                        ),
-                        onChanged: (value) {
-                          if (value.length == 4 &&
-                              !_isVerifying) {
-                            _verifyOtp();
-                          }
-                        },
-                        onFieldSubmitted: (_) {
-                          _verifyOtp();
-                        },
-                        decoration: InputDecoration(
-                          hintText: '0000',
-                          counterText: '',
-                          hintStyle:
-                              const TextStyle(
-                            color:
-                                AppColors.textMuted,
-                            fontSize: 28,
-                            fontWeight:
-                                FontWeight.w700,
-                            letterSpacing: 14,
-                          ),
-                          filled: false,
-                          contentPadding:
-                              const EdgeInsets
-                                  .symmetric(
-                            horizontal: 18,
-                            vertical: 20,
-                          ),
-                          enabledBorder:
-                              OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.circular(
-                              10,
-                            ),
-                            borderSide:
-                                const BorderSide(
-                              color: AppColors.border,
-                            ),
-                          ),
-                          focusedBorder:
-                              OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.circular(
-                              10,
-                            ),
-                            borderSide:
-                                const BorderSide(
-                              color: AppColors.gold,
-                              width: 1.5,
-                            ),
-                          ),
-                          errorBorder:
-                              OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.circular(
-                              10,
-                            ),
-                            borderSide:
-                                const BorderSide(
-                              color: AppColors.error,
-                            ),
-                          ),
-                          focusedErrorBorder:
-                              OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.circular(
-                              10,
-                            ),
-                            borderSide:
-                                const BorderSide(
-                              color: AppColors.error,
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      _ResendAction(
-                        resendSeconds:
-                            _resendSeconds,
-                        isResending:
-                            _isResending,
-                        onResend: _resendCode,
-                      ),
-
-                      SizedBox(
-                        height:
-                            compactScreen ? 34 : 46,
-                      ),
-
-                      SizedBox(
-                        width: double.infinity,
-                        height: 55,
-                        child: ElevatedButton(
-                          onPressed: _isVerifying
-                              ? null
-                              : _verifyOtp,
-                          style:
-                              ElevatedButton.styleFrom(
-                            elevation: 0,
-                            backgroundColor:
-                                AppColors.primary,
-                            foregroundColor:
-                                AppColors.white,
-                            disabledBackgroundColor:
-                                AppColors.primary
-                                    .withValues(
-                              alpha: 0.55,
-                            ),
-                            shape:
-                                RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius
-                                      .circular(8),
-                            ),
-                          ),
-                          child: _isVerifying
-                              ? const SizedBox(
-                                  width: 21,
-                                  height: 21,
-                                  child:
-                                      CircularProgressIndicator(
-                                    strokeWidth: 2.2,
-                                    color:
-                                        AppColors.gold,
-                                  ),
-                                )
-                              : const Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment
-                                          .center,
-                                  children: [
-                                    Text(
-                                      'Verify and continue',
-                                      style:
-                                          TextStyle(
-                                        fontSize: 14,
-                                        fontWeight:
-                                            FontWeight
-                                                .w700,
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: 10,
-                                    ),
-                                    Icon(
-                                      Icons
-                                          .arrow_forward_rounded,
-                                      color:
-                                          AppColors.gold,
-                                      size: 20,
-                                    ),
-                                  ],
-                                ),
-                        ),
-                      ),
-                    ],
+            TextSpan(
+              text: tr(
+                'We sent a 4-digit code to\n',
+                'Enviamos un código de 4 dígitos a\n',
+              ),
+            ),
+            TextSpan(
+              text: _maskedEmail,
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const TextSpan(text: '   '),
+            WidgetSpan(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: GestureDetector(
+                onTap: () => Navigator.of(context).maybePop(),
+                child: BrioText(
+                  tr('Change', 'Cambiar'),
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
             ),
-
-            const _SecurityFooter(),
           ],
         ),
+      ),
+      children: [
+        const SizedBox(height: 30),
+        Form(
+          key: _formKey,
+          child: _CodeBoxes(
+            controller: _otpController,
+            validator: _validateOtp,
+            onChanged: (value) {
+              setState(() {});
+              if (value.length == 4 && !_isVerifying) {
+                _verifyOtp();
+              }
+            },
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(child: _CodeLifeLine(secondsLeft: _codeSecondsLeft)),
+            TextButton.icon(
+              onPressed: _isVerifying ? null : _pasteCode,
+              icon: const Icon(Icons.content_paste_rounded, size: 18),
+              label: BrioText(tr('Paste code', 'Pegar código')),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                textStyle: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _ResendLine(
+          seconds: _resendSeconds,
+          isResending: _isResending,
+          onResend: _resendCode,
+        ),
+      ],
+      footer: BrioButton(
+        label: tr('Verify', 'Verificar'),
+        loading: _isVerifying,
+        onPressed: code.length == 4 ? _verifyOtp : null,
       ),
     );
   }
 }
 
-class _TopBar extends StatelessWidget {
-  const _TopBar({
-    required this.onBack,
+/// Four separate boxes over one hidden field, so paste and SMS/email
+/// autofill still work and the keyboard never jumps between fields.
+class _CodeBoxes extends StatefulWidget {
+  const _CodeBoxes({
+    required this.controller,
+    required this.validator,
+    required this.onChanged,
   });
 
-  final VoidCallback onBack;
+  final TextEditingController controller;
+  final FormFieldValidator<String> validator;
+  final ValueChanged<String> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        IconButton(
-          onPressed: onBack,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(
-            minWidth: 40,
-            minHeight: 40,
-          ),
-          icon: const Icon(
-            Icons.arrow_back_rounded,
-            color: AppColors.textPrimary,
-            size: 24,
-          ),
-        ),
-
-        const SizedBox(width: 8),
-
-        const Text(
-          'BRIO',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 2,
-          ),
-        ),
-
-        const SizedBox(width: 7),
-
-        Container(
-          width: 6,
-          height: 6,
-          decoration: const BoxDecoration(
-            color: AppColors.gold,
-            shape: BoxShape.circle,
-          ),
-        ),
-      ],
-    );
-  }
+  State<_CodeBoxes> createState() => _CodeBoxesState();
 }
 
-class _VerificationMark extends StatelessWidget {
-  const _VerificationMark();
+class _CodeBoxesState extends State<_CodeBoxes> {
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() => setState(() {}));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final width =
-        MediaQuery.sizeOf(context).width;
-
-    final size = width < 370 ? 70.0 : 80.0;
-
-    return Row(
-      children: [
-        Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: AppColors.primary,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary
-                    .withValues(
-                  alpha: 0.10,
+    final value = widget.controller.text;
+    return FormField<String>(
+      validator: (_) => widget.validator(widget.controller.text),
+      builder: (field) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _focus.requestFocus(),
+            child: Stack(
+              children: [
+                Row(
+                  children: List.generate(4, (i) {
+                    final filled = i < value.length;
+                    final active =
+                        _focus.hasFocus &&
+                        (i == value.length || (i == 3 && value.length == 4));
+                    return Expanded(
+                      child: Container(
+                        height: 62,
+                        margin: EdgeInsets.only(right: i == 3 ? 0 : 12),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: filled || active
+                              ? AppColors.white
+                              : AppColors.background,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: field.hasError
+                                ? AppColors.error
+                                : (filled || active
+                                      ? AppColors.primary
+                                      : AppColors.divider),
+                            width: filled || active ? 1.5 : 1,
+                          ),
+                        ),
+                        child: filled
+                            ? BrioText(
+                                value[i],
+                                style: const TextStyle(
+                                  color: AppColors.textPrimary,
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              )
+                            : (active
+                                  ? Container(
+                                      width: 2,
+                                      height: 24,
+                                      color: AppColors.primary,
+                                    )
+                                  : null),
+                      ),
+                    );
+                  }),
                 ),
-                blurRadius: 26,
-                offset: const Offset(0, 12),
-              ),
-            ],
-          ),
-          child: const Icon(
-            Icons.mark_email_read_rounded,
-            color: AppColors.white,
-            size: 34,
-          ),
-        ),
-
-        const SizedBox(width: 18),
-
-        Expanded(
-          child: Column(
-            crossAxisAlignment:
-                CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'SECURE ACCESS',
-                style: TextStyle(
-                  color: AppColors.goldDark,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.4,
-                ),
-              ),
-              const SizedBox(height: 7),
-              Text(
-                'Check your inbox',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(
-                      fontSize: 17,
-                      fontWeight:
-                          FontWeight.w700,
+                Positioned.fill(
+                  child: Opacity(
+                    opacity: 0,
+                    child: TextField(
+                      controller: widget.controller,
+                      focusNode: _focus,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.done,
+                      autofillHints: const [AutofillHints.oneTimeCode],
+                      showCursor: false,
+                      enableInteractiveSelection: false,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(4),
+                      ],
+                      onChanged: (v) {
+                        field.didChange(v);
+                        widget.onChanged(v);
+                      },
                     ),
-              ),
-            ],
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+          if (field.hasError)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: BrioText(
+                field.errorText!,
+                style: const TextStyle(color: AppColors.error, fontSize: 12.5),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
 
-class _ResendAction extends StatelessWidget {
-  const _ResendAction({
-    required this.resendSeconds,
+class _ResendLine extends StatelessWidget {
+  const _ResendLine({
+    required this.seconds,
     required this.isResending,
     required this.onResend,
   });
 
-  final int resendSeconds;
+  final int seconds;
   final bool isResending;
   final VoidCallback onResend;
 
   @override
   Widget build(BuildContext context) {
-    if (resendSeconds > 0) {
-      return Row(
-        children: [
-          const Icon(
-            Icons.schedule_rounded,
-            color: AppColors.goldDark,
-            size: 17,
-          ),
-          const SizedBox(width: 8),
-          Text(
-            'Resend available in ${resendSeconds}s',
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
+    const base = TextStyle(color: AppColors.textSecondary, fontSize: 13.5);
+    if (seconds > 0) {
+      final m = seconds ~/ 60;
+      final sec = (seconds % 60).toString().padLeft(2, '0');
+      return Text.rich(
+        TextSpan(
+          style: base,
+          children: [
+            TextSpan(
+              text: tr('Didn\'t get it? Resend in ', '¿No llegó? Reenviar en '),
             ),
-          ),
-        ],
+            TextSpan(
+              text: '$m:$sec',
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
       );
     }
-
     return Row(
       children: [
-        const Text(
-          'Didn’t receive the code?',
-          style: TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 12.5,
-          ),
+        Flexible(
+          child: BrioText(tr('Didn\'t get it? ', '¿No llegó? '), style: base),
         ),
-        const SizedBox(width: 4),
-        TextButton(
-          onPressed:
-              isResending ? null : onResend,
-          style: TextButton.styleFrom(
-            foregroundColor:
-                AppColors.textPrimary,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 4,
+        if (isResending)
+          const SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppColors.primary,
             ),
-            minimumSize: const Size(0, 36),
+          )
+        else
+          GestureDetector(
+            onTap: onResend,
+            child: BrioText(
+              tr('Resend code', 'Reenviar código'),
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
-          child: isResending
-              ? const SizedBox(
-                  width: 17,
-                  height: 17,
-                  child:
-                      CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.gold,
-                  ),
-                )
-              : const Text(
-                  'Resend',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight:
-                        FontWeight.w800,
-                    decoration:
-                        TextDecoration.underline,
-                    decorationColor:
-                        AppColors.gold,
-                    decorationThickness: 2,
-                  ),
-                ),
-        ),
       ],
     );
   }
 }
 
-class _SecurityFooter extends StatelessWidget {
-  const _SecurityFooter();
+/// "Code valid for 14:32", or a clear "expired" line once it runs out.
+class _CodeLifeLine extends StatelessWidget {
+  const _CodeLifeLine({required this.secondsLeft});
+
+  final int secondsLeft;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(
-        24,
-        13,
-        24,
-        15,
-      ),
-      decoration: const BoxDecoration(
-        color: AppColors.background,
-        border: Border(
-          top: BorderSide(
-            color: AppColors.divider,
+    if (secondsLeft <= 0) {
+      return BrioText(
+        tr(
+          'This code expired. Resend a new one.',
+          'Este código expiró. Reenvía uno nuevo.',
+        ),
+        style: const TextStyle(color: AppColors.error, fontSize: 13),
+      );
+    }
+    final m = secondsLeft ~/ 60;
+    final sec = (secondsLeft % 60).toString().padLeft(2, '0');
+    return Text.rich(
+      TextSpan(
+        style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+        children: [
+          TextSpan(text: tr('Code valid for ', 'Código válido por ')),
+          TextSpan(
+            text: '$m:$sec',
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
-      ),
-      child: const Text(
-        'SECURE PASSWORDLESS ACCESS',
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: AppColors.textMuted,
-          fontSize: 8.5,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.25,
-        ),
+        ],
       ),
     );
   }

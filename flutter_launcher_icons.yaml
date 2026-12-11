@@ -1,0 +1,9 @@
+flutter_launcher_icons:
+  android: true
+  ios: true
+  # White background so the B is clearly visible (UAT-001).
+  image_path: assets/branding/brio_launcher_icon_white.png
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: assets/branding/brio_launcher_foreground.png
+  remove_alpha_ios: true
+  min_sdk_android: 21

@@ -92,31 +92,21 @@ class BoxerProfile {
         .toUpperCase();
   }
 
-  factory BoxerProfile.fromJson(
-    Map<String, dynamic> json,
-  ) {
-    final amateurRecord = _readMap(
-      json['amateurRecord'],
-    );
+  factory BoxerProfile.fromJson(Map<String, dynamic> json) {
+    final amateurRecord = _readMap(json['amateurRecord']);
 
-    final professionalRecord = _readMap(
-      json['professionalRecord'],
-    );
+    final professionalRecord = _readMap(json['professionalRecord']);
 
     final boxingLevel = _readString(
-      json['boxingLevel'] ??
-          json['experienceLevel'] ??
-          json['experience'],
+      json['boxingLevel'] ?? json['experienceLevel'] ?? json['experience'],
       fallback: 'Not set',
     );
 
-    final normalizedLevel =
-        boxingLevel.trim().toLowerCase();
+    final normalizedLevel = boxingLevel.trim().toLowerCase();
 
-    final selectedRecord =
-        normalizedLevel.contains('professional')
-            ? professionalRecord
-            : amateurRecord;
+    final selectedRecord = normalizedLevel.contains('professional')
+        ? professionalRecord
+        : amateurRecord;
 
     final city = _readString(json['city']);
     final state = _readString(json['state']);
@@ -129,23 +119,12 @@ class BoxerProfile {
     ].where((value) => value.isNotEmpty).join(', ');
 
     return BoxerProfile(
-      userId: _readString(
-        json['userId'] ??
-            json['id'] ??
-            json['sub'],
-      ),
+      userId: _readString(json['userId'] ?? json['id'] ?? json['sub']),
       fullName: _readString(
-        json['fullName'] ??
-            json['name'] ??
-            json['displayName'],
+        json['fullName'] ?? json['name'] ?? json['displayName'],
       ),
-      email: _readString(
-        json['email'],
-      ),
-      role: _readString(
-        json['role'],
-        fallback: 'boxer',
-      ),
+      email: _readString(json['email']),
+      role: _readString(json['role'], fallback: 'boxer'),
       profileImageUrl: _readNullableString(
         json['profilePhotoUrl'] ??
             json['profileImageUrl'] ??
@@ -153,33 +132,17 @@ class BoxerProfile {
             json['imageUrl'] ??
             json['avatarUrl'],
       ),
-      bio: _readNullableString(
-        json['bio'] ?? json['about'],
-      ),
-      gender: _readNullableString(
-        json['gender'],
-      ),
+      bio: _readNullableString(json['bio'] ?? json['about']),
+      gender: _readNullableString(json['gender']),
       dateOfBirth: _readNullableString(
-        json['dateOfBirth'] ??
-            json['dob'] ??
-            json['birthDate'],
+        json['dateOfBirth'] ?? json['dob'] ?? json['birthDate'],
       ),
-      weightClass: _readString(
-        json['weightClass'],
-        fallback: 'Not set',
-      ),
+      weightClass: _readString(json['weightClass'], fallback: 'Not set'),
       weightKg: _readNullableDouble(
-        json['weightKg'] ??
-            json['weight'] ??
-            json['currentWeight'],
+        json['weightKg'] ?? json['weight'] ?? json['currentWeight'],
       ),
-      heightCm: _readNullableDouble(
-        json['heightCm'],
-      ),
-      stance: _readString(
-        json['stance'],
-        fallback: 'Not set',
-      ),
+      heightCm: _readNullableDouble(json['heightCm']),
+      stance: _readString(json['stance'], fallback: 'Not set'),
       experienceLevel: boxingLevel,
       boxerType: _readNullableString(
         json['boxerType'] ??
@@ -189,22 +152,10 @@ class BoxerProfile {
       ),
       location: fullLocation.isNotEmpty
           ? fullLocation
-          : _readString(
-              json['location'],
-              fallback: 'Location not set',
-            ),
-      wins: _readInt(
-        selectedRecord['wins'] ??
-            json['wins'],
-      ),
-      losses: _readInt(
-        selectedRecord['losses'] ??
-            json['losses'],
-      ),
-      draws: _readInt(
-        selectedRecord['draws'] ??
-            json['draws'],
-      ),
+          : _readString(json['location'], fallback: 'Location not set'),
+      wins: _readInt(selectedRecord['wins'] ?? json['wins']),
+      losses: _readInt(selectedRecord['losses'] ?? json['losses']),
+      draws: _readInt(selectedRecord['draws'] ?? json['draws']),
       knockouts: _readInt(
         selectedRecord['kos'] ??
             selectedRecord['knockouts'] ??
@@ -219,18 +170,12 @@ class BoxerProfile {
             json['isActive'],
         fallback: true,
       ),
-      createdAt: _readString(
-        json['createdAt'],
-      ),
-      updatedAt: _readString(
-        json['updatedAt'],
-      ),
+      createdAt: _readString(json['createdAt']),
+      updatedAt: _readString(json['updatedAt']),
     );
   }
 
-  static Map<String, dynamic> _readMap(
-    dynamic value,
-  ) {
+  static Map<String, dynamic> _readMap(dynamic value) {
     if (value is Map<String, dynamic>) {
       return value;
     }
@@ -242,18 +187,13 @@ class BoxerProfile {
     return <String, dynamic>{};
   }
 
-  static String _readString(
-    dynamic value, {
-    String fallback = '',
-  }) {
-    if (value is String &&
-        value.trim().isNotEmpty) {
+  static String _readString(dynamic value, {String fallback = ''}) {
+    if (value is String && value.trim().isNotEmpty) {
       return value.trim();
     }
 
     if (value != null) {
-      final converted =
-          value.toString().trim();
+      final converted = value.toString().trim();
 
       if (converted.isNotEmpty) {
         return converted;
@@ -263,9 +203,7 @@ class BoxerProfile {
     return fallback;
   }
 
-  static String? _readNullableString(
-    dynamic value,
-  ) {
+  static String? _readNullableString(dynamic value) {
     final parsed = _readString(value);
 
     if (parsed.isEmpty) {
@@ -275,10 +213,7 @@ class BoxerProfile {
     return parsed;
   }
 
-  static int _readInt(
-    dynamic value, {
-    int fallback = 0,
-  }) {
+  static int _readInt(dynamic value, {int fallback = 0}) {
     if (value is int) {
       return value;
     }
@@ -292,18 +227,13 @@ class BoxerProfile {
     }
 
     if (value is String) {
-      return int.tryParse(
-            value.trim(),
-          ) ??
-          fallback;
+      return int.tryParse(value.trim()) ?? fallback;
     }
 
     return fallback;
   }
 
-  static double? _readNullableDouble(
-    dynamic value,
-  ) {
+  static double? _readNullableDouble(dynamic value) {
     if (value is double) {
       return value;
     }
@@ -317,18 +247,13 @@ class BoxerProfile {
     }
 
     if (value is String) {
-      return double.tryParse(
-        value.trim(),
-      );
+      return double.tryParse(value.trim());
     }
 
     return null;
   }
 
-  static bool _readBool(
-    dynamic value, {
-    required bool fallback,
-  }) {
+  static bool _readBool(dynamic value, {required bool fallback}) {
     if (value is bool) {
       return value;
     }
@@ -338,8 +263,7 @@ class BoxerProfile {
     }
 
     if (value is String) {
-      final normalized =
-          value.trim().toLowerCase();
+      final normalized = value.trim().toLowerCase();
 
       if (normalized == 'true' ||
           normalized == 'yes' ||

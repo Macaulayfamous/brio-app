@@ -3,31 +3,40 @@ import 'package:flutter/material.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/session_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../widgets/auth_ui.dart';
 import '../../boxer/screens/boxer_home_screen.dart';
 import '../../boxer/screens/boxer_profile_setup_screen.dart';
 import '../../boxer/services/boxer_service.dart';
+
+import '../../organizer/screens/organizer_profile_setup_screen.dart';
+import '../../organizer/screens/organizer_home_screen.dart';
+import '../../organizer/services/organizer_service.dart';
+
+import '../../trainer/screens/trainer_home_screen.dart';
+import '../../trainer/screens/trainer_profile_setup_screen.dart';
+import '../../trainer/services/trainer_service.dart';
+
 import 'welcome_screen.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({
-    super.key,
-  });
+  const SplashScreen({super.key});
 
   @override
-  State<SplashScreen> createState() {
-    return _SplashScreenState();
-  }
+  State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState
-    extends State<SplashScreen> {
+class _SplashScreenState extends State<SplashScreen> {
   late final BoxerService _boxerService;
+  late final TrainerService _trainerService;
+  late final OrganizerService _organizerService;
 
   @override
   void initState() {
     super.initState();
 
     _boxerService = BoxerService();
+    _trainerService = TrainerService();
+    _organizerService = OrganizerService();
 
     _prepareApp();
   }
@@ -35,16 +44,13 @@ class _SplashScreenState
   @override
   void dispose() {
     _boxerService.dispose();
+    _trainerService.dispose();
+    _organizerService.dispose();
     super.dispose();
   }
 
   Future<void> _prepareApp() async {
-    await Future<void>.delayed(
-      const Duration(milliseconds: 1300),
-    );
-
-    final hasSession =
-        await SessionService.hasSession();
+    final hasSession = await SessionService.hasSession();
 
     if (!mounted) {
       return;
@@ -55,142 +61,153 @@ class _SplashScreenState
       return;
     }
 
-    final role =
-        (await SessionService.getRole())
-            ?.trim()
-            .toLowerCase();
+    final role = (await SessionService.getRole())?.trim().toUpperCase();
 
     if (!mounted) {
       return;
     }
 
-    if (role == 'boxer' ||
-        role == null ||
-        role.isEmpty) {
-      await _openBoxerDestination();
-      return;
-    }
+    switch (role) {
+      case 'TRAINER':
+        await _openTrainerDestination();
+        return;
 
-    _openWelcome();
+      case 'ORGANIZER':
+        await _openOrganizerDestination();
+        return;
+
+      case 'BOXER':
+      case null:
+      case '':
+        /*
+         * Boxer remains the fallback for older
+         * sessions that do not have a saved role.
+         */
+        await _openBoxerDestination();
+        return;
+
+      default:
+        await SessionService.clearSession();
+
+        if (mounted) {
+          _openWelcome();
+        }
+    }
   }
 
   Future<void> _openBoxerDestination() async {
     try {
-      final profile =
-          await _boxerService.getMyProfile();
+      final profile = await _boxerService.getMyProfile();
 
       if (!mounted) {
         return;
       }
 
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => BoxerHomeScreen(
-            initialProfile: profile,
-          ),
-        ),
-      );
+      _replaceWith(BoxerHomeScreen(initialProfile: profile));
     } on BoxerProfileNotFoundException {
-      if (!mounted) {
-        return;
+      if (mounted) {
+        _replaceWith(const BoxerProfileSetupScreen());
       }
-
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) =>
-              const BoxerProfileSetupScreen(),
-        ),
-      );
     } on ApiException catch (error) {
-      if (error.statusCode == 401 ||
-          error.statusCode == 403) {
-        await SessionService.clearSession();
-      }
-
-      if (!mounted) {
-        return;
-      }
-
-      _openWelcome();
+      await _handleSessionError(error);
     } catch (_) {
+      if (mounted) {
+        _openWelcome();
+      }
+    }
+  }
+
+  Future<void> _openTrainerDestination() async {
+    try {
+      final profile = await _trainerService.getMyProfile();
+
       if (!mounted) {
         return;
       }
 
+      _replaceWith(TrainerHomeScreen(initialProfile: profile));
+    } on TrainerProfileNotFoundException {
+      if (mounted) {
+        _replaceWith(const TrainerProfileSetupScreen());
+      }
+    } on ApiException catch (error) {
+      await _handleSessionError(error);
+    } catch (_) {
+      if (mounted) {
+        _openWelcome();
+      }
+    }
+  }
+
+  Future<void> _openOrganizerDestination() async {
+    try {
+      final profile = await _organizerService.getMyProfile();
+
+      if (!mounted) {
+        return;
+      }
+
+      _replaceWith(OrganizerHomeScreen(profile: profile));
+    } on ApiException catch (error) {
+      if (error.statusCode == 404) {
+        if (mounted) {
+          _replaceWith(const OrganizerProfileSetupScreen());
+        }
+        return;
+      }
+
+      await _handleSessionError(error);
+    } catch (_) {
+      if (mounted) {
+        _openWelcome();
+      }
+    }
+  }
+
+  Future<void> _handleSessionError(ApiException error) async {
+    if (error.statusCode == 401 || error.statusCode == 403) {
+      await SessionService.clearSession();
+    }
+
+    if (mounted) {
       _openWelcome();
     }
   }
 
+  void _replaceWith(Widget screen) {
+    Navigator.of(
+      context,
+    ).pushReplacement(MaterialPageRoute<void>(builder: (_) => screen));
+  }
+
   void _openWelcome() {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => const WelcomeScreen(),
-      ),
-    );
+    _replaceWith(const WelcomeScreen());
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 24,
+    // Same white background as the native launch screen, so there is no
+    // colour flash between the two.
+    return const Scaffold(
+      backgroundColor: AppColors.white,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            BrioMark(size: 88),
+            SizedBox(height: 28),
+            SizedBox(
+              width: 120,
+              child: ClipRRect(
+                borderRadius: BorderRadius.all(Radius.circular(20)),
+                child: LinearProgressIndicator(
+                  minHeight: 3,
+                  backgroundColor: AppColors.primarySoft,
+                  color: AppColors.primary,
+                ),
+              ),
             ),
-            child: Column(
-              mainAxisAlignment:
-                  MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 82,
-                  height: 82,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius:
-                        BorderRadius.circular(16),
-                  ),
-                  child: const Icon(
-                    Icons.sports_mma_rounded,
-                    color: AppColors.white,
-                    size: 43,
-                  ),
-                ),
-                const SizedBox(height: 22),
-                Text(
-                  'Brio',
-                  style: Theme.of(context)
-                      .textTheme
-                      .displayMedium
-                      ?.copyWith(
-                        fontSize: 36,
-                      ),
-                ),
-                const SizedBox(height: 9),
-                const Text(
-                  'BOXING COMMUNITY',
-                  style: TextStyle(
-                    color:
-                        AppColors.textSecondary,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 2.3,
-                  ),
-                ),
-                const SizedBox(height: 38),
-                const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child:
-                      CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          ],
         ),
       ),
     );
