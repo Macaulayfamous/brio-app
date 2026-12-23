@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../trainer/widgets/approval_widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -412,29 +413,20 @@ class _EventDocumentsScreenState extends State<EventDocumentsScreen> {
                                     tr('Review file', 'Revisar archivo'),
                                   ),
                                 ),
-                              if (submission.isAwaitingReview) ...[
-                                TextButton(
-                                  onPressed:
-                                      _busy.contains(submission.submissionId)
-                                      ? null
-                                      : () => _review(submission, 'APPROVED'),
-                                  child: BrioText(tr('Approve', 'Aprobar')),
-                                ),
-                                TextButton(
-                                  onPressed:
-                                      _busy.contains(submission.submissionId)
-                                      ? null
-                                      : () => _review(submission, 'REJECTED'),
-                                  child: BrioText(
-                                    tr('Reject', 'Rechazar'),
-                                    style: const TextStyle(
-                                      color: AppColors.error,
-                                    ),
-                                  ),
-                                ),
-                              ],
                             ],
                           ),
+                        // V6-003: same full-width Approve / Reject pair as
+                        // the registration review.
+                        if (widget.organizerMode &&
+                            submission != null &&
+                            submission.isAwaitingReview) ...[
+                          const SizedBox(height: 8),
+                          ApproveRejectButtons(
+                            busy: _busy.contains(submission.submissionId),
+                            onApprove: () => _review(submission, 'APPROVED'),
+                            onReject: () => _review(submission, 'REJECTED'),
+                          ),
+                        ],
                       ],
                     ),
                   ),

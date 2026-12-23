@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:brio/core/localization/app_locale.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../trainer/models/trainer_registration_approval.dart'
+    show decisionLabel;
+import '../../../trainer/widgets/approval_widgets.dart';
 import '../../../../core/utils/measurement.dart';
 import '../../models/event_registration.dart';
 import '../../services/event_registration_service.dart';
@@ -69,12 +72,15 @@ class _EventRegistrationsScreenState extends State<EventRegistrationsScreen> {
     }
 
     return _registrations.where((registration) {
+      // V6-004: "Pending" covers every in-review status.
+      if (_selectedStatus == 'PENDING') return registration.isPending;
       return registration.status.toUpperCase() == _selectedStatus;
     }).toList();
   }
 
   int _statusCount(String status) {
     return _registrations.where((registration) {
+      if (status == 'PENDING') return registration.isPending;
       return registration.status.toUpperCase() == status;
     }).length;
   }
@@ -668,7 +674,7 @@ class _FilterBar extends StatelessWidget {
           return ChoiceChip(
             selected: selected,
             showCheckmark: false,
-            label: BrioText('${filter.label} $count'),
+            label: Text('${_filterLabel(filter.value)} $count'),
             onSelected: (_) {
               onSelected(filter.value);
             },
@@ -963,70 +969,82 @@ class _RegistrationCard extends StatelessWidget {
 
           const SizedBox(height: 12),
 
-          if (isUpdating)
-            const Center(
-              child: SizedBox(
-                width: 21,
-                height: 21,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppColors.primary,
+          // BR-UAT-V6-004: promoter and trainer decide independently.
+          DecisionRow(
+            label: tr('Promoter (you)', 'Promotor (tú)'),
+            value: decisionLabel(registration.effectivePromoterDecision),
+            tone: toneForDecision(registration.effectivePromoterDecision),
+          ),
+          DecisionRow(
+            label: tr('Trainer', 'Entrenador'),
+            value: decisionLabel(registration.effectiveTrainerDecision),
+            tone: toneForDecision(registration.effectiveTrainerDecision),
+          ),
+          if (registration.isRejected &&
+              registration.rejectionReason.trim().isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                tr(
+                  'Reason: ${registration.rejectionReason}',
+                  'Motivo: ${registration.rejectionReason}',
+                ),
+                style: const TextStyle(
+                  color: Color(0xFFC62828),
+                  fontSize: 11.5,
+                  height: 1.35,
                 ),
               ),
+            ),
+
+          const SizedBox(height: 12),
+
+          if (registration.documentsStatus != 'NOT_REQUIRED' ||
+              registration.recordUploadUrl.trim().isNotEmpty) ...[
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: onViewProof,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(12)),
+                  ),
+                ),
+                icon: Icon(
+                  registration.needsDocuments
+                      ? Icons.warning_amber_rounded
+                      : Icons.description_outlined,
+                  size: 18,
+                ),
+                label: BrioOneLine(
+                  registration.needsDocuments
+                      ? tr('Documents missing', 'Faltan documentos')
+                      : tr('Documents', 'Documentos'),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+
+          // V6-003: full-width, equal buttons; labels never split.
+          if (registration.promoterCanDecide)
+            ApproveRejectButtons(
+              busy: isUpdating,
+              onApprove: onApprove,
+              onReject: onReject,
             )
-          else
-            Row(
-              children: [
-                if (registration.documentsStatus != 'NOT_REQUIRED' ||
-                    registration.recordUploadUrl.trim().isNotEmpty)
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onViewProof,
-                      icon: Icon(
-                        registration.needsDocuments
-                            ? Icons.warning_amber_rounded
-                            : Icons.description_outlined,
-                        size: 17,
-                      ),
-                      label: BrioOneLine(
-                        registration.needsDocuments
-                            ? tr('Docs missing', 'Faltan docs')
-                            : tr('Documents', 'Documentos'),
-                      ),
-                    ),
-                  ),
-
-                if ((registration.documentsStatus != 'NOT_REQUIRED' ||
-                        registration.recordUploadUrl.trim().isNotEmpty) &&
-                    registration.isPending)
-                  const SizedBox(width: 8),
-
-                if (registration.isPending) ...[
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: onReject,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.red,
-                        side: const BorderSide(color: Colors.red),
-                      ),
-                      child: const BrioText('Reject'),
-                    ),
-                  ),
-
-                  const SizedBox(width: 8),
-
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: onApprove,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: AppColors.white,
-                      ),
-                      child: const BrioText('Approve'),
-                    ),
-                  ),
-                ],
-              ],
+          else if (registration.status.toUpperCase() ==
+              'PENDING_TRAINER_APPROVAL')
+            Text(
+              tr(
+                'You approved. Waiting for the trainer.',
+                'Aprobaste. Esperando al entrenador.',
+              ),
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 11.5,
+              ),
             ),
         ],
       ),
@@ -1213,6 +1231,21 @@ class _StateView extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+String _filterLabel(String value) {
+  switch (value) {
+    case 'PENDING':
+      return tr('Pending', 'Pendientes');
+    case 'APPROVED':
+      return tr('Approved', 'Aprobados');
+    case 'REJECTED':
+      return tr('Rejected', 'Rechazados');
+    case 'WITHDRAWN':
+      return tr('Withdrawn', 'Retirados');
+    default:
+      return tr('All', 'Todos');
   }
 }
 

@@ -6,6 +6,9 @@ import '../../../core/constants/api_endpoints.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/session_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../trainer/models/trainer_registration_approval.dart'
+    show decisionLabel;
+import '../../trainer/widgets/approval_widgets.dart';
 
 class MatchRequestDetailData {
   const MatchRequestDetailData({
@@ -29,7 +32,13 @@ class MatchRequestDetailData {
     this.sparringPrice = 0,
     this.currency = '',
     this.trainerApprovals = const [],
+    this.opponentAcceptance = '',
+    this.rejectionReason = '',
   });
+
+  // BR-UAT-V6-005
+  final String opponentAcceptance;
+  final String rejectionReason;
 
   final String matchRequestId;
   final String status;
@@ -203,6 +212,8 @@ class _MatchRequestDetailScreenState extends State<MatchRequestDetailScreen> {
   late final ApiClient _apiClient;
 
   late String _status;
+  late String _rejectionReason;
+  late String _opponentAcceptance;
   bool _isUpdating = false;
 
   @override
@@ -211,6 +222,61 @@ class _MatchRequestDetailScreenState extends State<MatchRequestDetailScreen> {
 
     _apiClient = ApiClient();
     _status = widget.request.status.toUpperCase();
+    _rejectionReason = widget.request.rejectionReason;
+    _opponentAcceptance = widget.request.opponentAcceptance;
+  }
+
+  String get _opponentDecision {
+    if (_opponentAcceptance.isNotEmpty) return _opponentAcceptance;
+    if (_status == 'PENDING') return 'PENDING';
+    if (_status == 'DECLINED') return 'REJECTED';
+    if (_status == 'CANCELLED') return 'PENDING';
+    return 'ACCEPTED';
+  }
+
+  /// BR-UAT-V6-005: after a rejection Boxer A can send a fresh request to
+  /// the same opponent. It gets a new ID and new approvals.
+  Future<void> _sendNewRequest() async {
+    final proposal = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(
+        builder: (_) => _ReviseMatchProposalScreen(
+          request: widget.request,
+          newRequest: true,
+        ),
+      ),
+    );
+    if (proposal == null || !mounted) return;
+    setState(() => _isUpdating = true);
+    try {
+      final token = await _requireIdToken();
+      await _apiClient.post(
+        ApiEndpoints.matchRequests,
+        accessToken: token,
+        body: <String, dynamic>{
+          'opponentUserId': widget.request.defender.userId,
+          ...proposal,
+          'previousMatchRequestId': widget.request.matchRequestId,
+        },
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: BrioText(
+              tr('New request sent.', 'Nueva solicitud enviada.'),
+            ),
+          ),
+        );
+      Navigator.of(context).maybePop();
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: BrioText(error.message)));
+    } finally {
+      if (mounted) setState(() => _isUpdating = false);
+    }
   }
 
   @override
@@ -237,6 +303,17 @@ class _MatchRequestDetailScreenState extends State<MatchRequestDetailScreen> {
       return;
     }
 
+    // BR-UAT-V6-005: a rejection needs a reason.
+    String reason = '';
+    if (!accept) {
+      final typed = await askRejectionReason(
+        context,
+        title: tr('Reject sparring request', 'Rechazar solicitud de sparring'),
+      );
+      if (typed == null || typed.trim().isEmpty || !mounted) return;
+      reason = typed.trim();
+    }
+
     setState(() {
       _isUpdating = true;
     });
@@ -244,12 +321,13 @@ class _MatchRequestDetailScreenState extends State<MatchRequestDetailScreen> {
     try {
       final token = await _requireIdToken();
 
-      await _apiClient.put(
+      final response = await _apiClient.put(
         ApiEndpoints.respondToMatchRequest,
         accessToken: token,
         body: <String, dynamic>{
           'matchRequestId': widget.request.matchRequestId,
           'action': accept ? 'ACCEPTED' : 'DECLINED',
+          if (reason.isNotEmpty) 'reason': reason,
         },
       );
 
@@ -257,8 +335,22 @@ class _MatchRequestDetailScreenState extends State<MatchRequestDetailScreen> {
         return;
       }
 
+      // The server decides the next status (confirmed or waiting for
+      // trainers), so show what it saved.
+      final saved = response['matchRequest'] ??
+          (response['data'] is Map ? (response['data'] as Map)['matchRequest'] : null);
+      final savedStatus = saved is Map
+          ? (saved['status'] ?? '').toString().toUpperCase()
+          : '';
+
       setState(() {
-        _status = accept ? 'ACCEPTED' : 'DECLINED';
+        _status = savedStatus.isNotEmpty
+            ? savedStatus
+            : accept
+                ? 'PENDING_TRAINER_APPROVAL'
+                : 'DECLINED';
+        if (!accept) _rejectionReason = reason;
+        _opponentAcceptance = accept ? 'ACCEPTED' : 'REJECTED';
       });
 
       ScaffoldMessenger.of(context)
@@ -266,7 +358,9 @@ class _MatchRequestDetailScreenState extends State<MatchRequestDetailScreen> {
         ..showSnackBar(
           SnackBar(
             content: BrioText(
-              accept ? 'Match request accepted.' : 'Match request declined.',
+              accept
+                  ? tr('Match request accepted.', 'Solicitud aceptada.')
+                  : tr('Match request rejected.', 'Solicitud rechazada.'),
             ),
           ),
         );
@@ -503,15 +597,60 @@ class _MatchRequestDetailScreenState extends State<MatchRequestDetailScreen> {
                                 'This older request does not contain complete match terms.',
                           ),
                   ),
-                  if (widget.request.trainerApprovals.isNotEmpty) ...[
-                    const SizedBox(height: 14),
-                    _InformationCard(
-                      title: 'Trainer approvals',
-                      child: _TrainerApprovalList(
-                        approvals: widget.request.trainerApprovals,
-                      ),
+                  const SizedBox(height: 14),
+                  _InformationCard(
+                    title: tr('Approvals', 'Aprobaciones'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        DecisionRow(
+                          label: tr(
+                            'Opponent (${defender.displayName})',
+                            'Oponente (${defender.displayName})',
+                          ),
+                          value: decisionLabel(_opponentDecision),
+                          tone: toneForDecision(_opponentDecision),
+                        ),
+                        if (widget.request.trainerApprovals.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              tr(
+                                'No trainer approval is required.',
+                                'No se requiere aprobación de entrenador.',
+                              ),
+                              style: const TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          )
+                        else ...[
+                          const SizedBox(height: 10),
+                          _TrainerApprovalList(
+                            approvals: widget.request.trainerApprovals,
+                            challengerName: challenger.displayName,
+                            defenderName: defender.displayName,
+                          ),
+                        ],
+                        if (_rejectionReason.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Text(
+                              tr(
+                                'Rejection reason: $_rejectionReason',
+                                'Motivo del rechazo: $_rejectionReason',
+                              ),
+                              style: const TextStyle(
+                                color: Color(0xFFC62828),
+                                fontSize: 12,
+                                height: 1.4,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  ],
+                  ),
                   const SizedBox(height: 14),
                   _InformationCard(
                     title: 'Rules and safety',
@@ -585,6 +724,7 @@ class _MatchRequestDetailScreenState extends State<MatchRequestDetailScreen> {
               },
               onCancel: _cancelRequest,
               onRevise: _reviseRequest,
+              onSendNew: _sendNewRequest,
             ),
           ],
         ),
@@ -1117,9 +1257,15 @@ class _ProposalDetails extends StatelessWidget {
 }
 
 class _TrainerApprovalList extends StatelessWidget {
-  const _TrainerApprovalList({required this.approvals});
+  const _TrainerApprovalList({
+    required this.approvals,
+    this.challengerName = '',
+    this.defenderName = '',
+  });
 
   final List<MatchTrainerApprovalData> approvals;
+  final String challengerName;
+  final String defenderName;
 
   @override
   Widget build(BuildContext context) {
@@ -1130,6 +1276,9 @@ class _TrainerApprovalList extends StatelessWidget {
         final approved = normalized == 'APPROVED';
         final rejected =
             normalized == 'DECLINED' || normalized == 'CHANGES_REQUESTED';
+        final boxer = approval.boxerSide.toUpperCase() == 'CHALLENGER'
+            ? challengerName
+            : defenderName;
 
         return Padding(
           padding: EdgeInsets.only(
@@ -1156,9 +1305,13 @@ class _TrainerApprovalList extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    BrioText(
-                      '${_friendlyStatus(approval.boxerSide)} trainer: '
-                      '${_friendlyStatus(approval.status)}',
+                    Text(
+                      boxer.isEmpty
+                          ? '${tr('Trainer', 'Entrenador')}: ${decisionLabel(approval.status)}'
+                          : tr(
+                              'Trainer of $boxer: ${decisionLabel(approval.status)}',
+                              'Entrenador de $boxer: ${decisionLabel(approval.status)}',
+                            ),
                       style: const TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 12.5,
@@ -1197,7 +1350,10 @@ class _BottomActions extends StatelessWidget {
     required this.onDecline,
     required this.onCancel,
     required this.onRevise,
+    required this.onSendNew,
   });
+
+  final VoidCallback onSendNew;
 
   final bool canRespond;
   final bool isUpdating;
@@ -1249,7 +1405,7 @@ class _BottomActions extends StatelessWidget {
                     child: OutlinedButton.icon(
                       onPressed: isUpdating ? null : onDecline,
                       icon: const Icon(Icons.close_rounded, size: 18),
-                      label: const BrioOneLine('Decline'),
+                      label: BrioOneLine(tr('Reject', 'Rechazar')),
                     ),
                   ),
                 ),
@@ -1294,6 +1450,21 @@ class _BottomActions extends StatelessWidget {
               ),
             ),
           ],
+          if (isSent &&
+              (status == 'DECLINED' || status == 'TRAINER_DECLINED')) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: ElevatedButton.icon(
+                onPressed: isUpdating ? null : onSendNew,
+                icon: const Icon(Icons.send_rounded),
+                label: BrioOneLine(
+                  tr('Send new request', 'Enviar nueva solicitud'),
+                ),
+              ),
+            ),
+          ],
           if (isSent && _canCancelStatus(status)) ...[
             const SizedBox(height: 10),
             SizedBox(
@@ -1313,9 +1484,15 @@ class _BottomActions extends StatelessWidget {
 }
 
 class _ReviseMatchProposalScreen extends StatefulWidget {
-  const _ReviseMatchProposalScreen({required this.request});
+  const _ReviseMatchProposalScreen({
+    required this.request,
+    this.newRequest = false,
+  });
 
   final MatchRequestDetailData request;
+
+  /// V6-005: reused to send a fresh request after a rejection.
+  final bool newRequest;
 
   @override
   State<_ReviseMatchProposalScreen> createState() =>
@@ -1412,7 +1589,11 @@ class _ReviseMatchProposalScreenState
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const BrioText('Revise proposal'),
+        title: BrioText(
+          widget.newRequest
+              ? tr('New request', 'Nueva solicitud')
+              : tr('Revise proposal', 'Revisar propuesta'),
+        ),
         backgroundColor: AppColors.background,
         surfaceTintColor: Colors.transparent,
       ),
@@ -1618,13 +1799,15 @@ class _StatusBadge extends StatelessWidget {
     if (normalized == 'MATCH_READY') {
       background = const Color(0xFFE1F3E8);
       foreground = const Color(0xFF276B45);
-      label = 'Match ready';
+      label = tr('Confirmed', 'Confirmado');
     } else if (normalized == 'DECLINED' ||
         normalized == 'TRAINER_DECLINED' ||
         normalized == 'CANCELLED') {
       background = const Color(0xFFF0F0F2);
       foreground = AppColors.textSecondary;
-      label = _friendlyStatus(normalized);
+      label = normalized == 'CANCELLED'
+          ? tr('Withdrawn', 'Retirado')
+          : tr('Rejected', 'Rechazado');
     } else if (normalized == 'TRAINER_CHANGES_REQUESTED') {
       background = AppColors.goldSoft;
       foreground = AppColors.goldDark;
@@ -1632,12 +1815,12 @@ class _StatusBadge extends StatelessWidget {
     } else if (normalized == 'PENDING_TRAINER_APPROVAL') {
       background = AppColors.goldSoft;
       foreground = AppColors.goldDark;
-      label = 'Trainer review';
+      label = tr('Trainer approval', 'Aprobación del entrenador');
     } else {
       background = AppColors.goldSoft;
       foreground = AppColors.goldDark;
       label = normalized == 'PENDING'
-          ? 'Pending opponent'
+          ? tr('Opponent acceptance', 'Aceptación del oponente')
           : _friendlyStatus(normalized);
     }
 
@@ -1647,12 +1830,17 @@ class _StatusBadge extends StatelessWidget {
         color: background,
         borderRadius: BorderRadius.circular(100),
       ),
-      child: BrioText(
-        label,
-        style: TextStyle(
-          color: foreground,
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 150),
+        child: BrioText(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: foreground,
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
     );
@@ -1768,19 +1956,19 @@ String _friendlyStatus(String value) {
 String _statusDescription(String status) {
   switch (status.toUpperCase()) {
     case 'PENDING':
-      return translateUi('Awaiting the opponent’s response');
+      return tr('Pending opponent acceptance', 'Pendiente de aceptación del oponente');
     case 'PENDING_TRAINER_APPROVAL':
       return translateUi('Awaiting trainer approval');
     case 'TRAINER_CHANGES_REQUESTED':
       return translateUi('A trainer requested proposal changes');
     case 'TRAINER_DECLINED':
-      return translateUi('The match was declined by a trainer');
+      return tr('Rejected by a trainer', 'Rechazado por un entrenador');
     case 'MATCH_READY':
-      return translateUi('Opponent and trainers approved this match');
+      return tr('Confirmed: all approvals received', 'Confirmado: se recibieron todas las aprobaciones');
     case 'DECLINED':
-      return translateUi('Match request declined');
+      return tr('Rejected by the opponent', 'Rechazado por el oponente');
     case 'CANCELLED':
-      return translateUi('Match request cancelled');
+      return tr('Withdrawn', 'Retirado');
     default:
       return _friendlyStatus(status);
   }

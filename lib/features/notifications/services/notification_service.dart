@@ -31,24 +31,26 @@ class NotificationService {
       ApiEndpoints.notifications,
       accessToken: await _token(),
     );
-    final items = (response['notifications'] as List? ?? const [])
+    final all = (response['notifications'] as List? ?? const [])
         .whereType<Map>()
         .map(
           (item) => BrioNotification.fromJson(Map<String, dynamic>.from(item)),
         )
         .toList();
-    final unread = items.where((n) => !n.isRead);
-    int localMessages() =>
-        unread.where((n) => n.type.toUpperCase() == 'DIRECT_MESSAGE').length;
-    final unreadCount = (response['unreadCount'] as num?)?.toInt() ?? 0;
+    // BR-UAT-002: direct messages have their own icon and counter, so the
+    // Notifications list shows alerts only and matches the bell.
+    bool isMessage(BrioNotification n) =>
+        n.type.toUpperCase() == 'DIRECT_MESSAGE';
+    final items = all.where((n) => !isMessage(n)).toList();
     final messages =
-        (response['unreadMessages'] as num?)?.toInt() ?? localMessages();
+        (response['unreadMessages'] as num?)?.toInt() ??
+        all.where((n) => !n.isRead && isMessage(n)).length;
     final alerts =
         (response['unreadAlerts'] as num?)?.toInt() ??
-        (unreadCount - messages).clamp(0, 1 << 30);
+        items.where((n) => !n.isRead).length;
     return NotificationResult(
       items,
-      unreadCount,
+      alerts,
       unreadAlerts: alerts,
       unreadMessages: messages,
     );

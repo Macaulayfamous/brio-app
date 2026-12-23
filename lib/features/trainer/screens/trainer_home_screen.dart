@@ -332,8 +332,10 @@ class _TrainerApprovalsHub extends StatelessWidget {
           icon: Icons.event_available_outlined,
           count: TrainerPendingCounts.instance.eventApprovals,
           title: 'Event match approvals',
-          subtitle:
-              'Review matches created by an event organizer for your boxers.',
+          subtitle: tr(
+            'Approve event registrations and bouts of your boxers.',
+            'Aprueba los registros a eventos y combates de tus boxeadores.',
+          ),
           buttonLabel: 'View event approvals',
           onTap: () {
             _openEventApprovals(context);

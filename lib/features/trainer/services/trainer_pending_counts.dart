@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../events/services/event_match_service.dart';
 import '../../trainer_relationships/services/trainer_relationship_service.dart';
 import 'trainer_match_approval_service.dart';
+import 'trainer_registration_approval_service.dart';
 
 /// GT-UAT-004: one shared source for a trainer/gym's waiting items, so the
 /// bottom-bar badges, the dashboard alerts and the quick-access tiles always
@@ -20,7 +21,7 @@ class TrainerPendingCounts extends ChangeNotifier {
   /// Direct (boxer-to-boxer) match requests waiting for this trainer.
   int directApprovals = 0;
 
-  /// Event bouts waiting for this trainer.
+  /// Event bouts and event registrations (V6-004) waiting for this trainer.
   int eventApprovals = 0;
 
   int get approvals => directApprovals + eventApprovals;
@@ -42,6 +43,7 @@ class TrainerPendingCounts extends ChangeNotifier {
     final relationships = TrainerRelationshipService();
     final direct = TrainerMatchApprovalService();
     final events = EventMatchService();
+    final registrations = TrainerRegistrationApprovalService();
     try {
       final results = await Future.wait<int?>([
         relationships
@@ -52,10 +54,18 @@ class TrainerPendingCounts extends ChangeNotifier {
             .getPendingApprovals()
             .then<int?>((r) => r.length)
             .catchError((Object _) => null),
-        events
-            .getPendingTrainerApprovals()
-            .then<int?>((r) => r.length)
-            .catchError((Object _) => null),
+        Future.wait<int?>([
+          events
+              .getPendingTrainerApprovals()
+              .then<int?>((r) => r.length)
+              .catchError((Object _) => null),
+          registrations.getPendingCount().then<int?>((r) => r).catchError(
+            (Object _) => null,
+          ),
+        ]).then<int?>((parts) {
+          if (parts.every((p) => p == null)) return null;
+          return parts.fold<int>(0, (sum, p) => sum + (p ?? 0));
+        }),
       ]);
       var changed = false;
       void apply(int? value, int current, void Function(int) set) {
@@ -73,6 +83,7 @@ class TrainerPendingCounts extends ChangeNotifier {
       relationships.dispose();
       direct.dispose();
       events.dispose();
+      registrations.dispose();
     }
   }
 }

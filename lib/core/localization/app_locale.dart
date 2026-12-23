@@ -1352,6 +1352,7 @@ const Map<String, String> _spanishUi = <String, String>{
   'Withdraw': 'Retirarse',
   'Withdraw registration?': '¿Retirar inscripción?',
   'Withdrawn': 'Retirado',
+  'Unlinked': 'Desvinculado',
   'Years of experience cannot be negative.':
       'Los años de experiencia no pueden ser negativos.',
   'You already have a pending trainer request.':

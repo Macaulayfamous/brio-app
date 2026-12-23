@@ -6,6 +6,9 @@ import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../models/trainer_match_approval.dart';
 import '../services/trainer_match_approval_service.dart';
+import '../services/trainer_pending_counts.dart';
+import '../models/trainer_registration_approval.dart' show decisionLabel;
+import '../widgets/approval_widgets.dart';
 
 class TrainerMatchApprovalsScreen extends StatefulWidget {
   const TrainerMatchApprovalsScreen({super.key});
@@ -24,6 +27,10 @@ class _TrainerMatchApprovalsScreenState
   bool _isRefreshing = false;
   String? _errorMessage;
   String? _updatingId;
+
+  // BR-UAT-V6-005: independent, combinable filters (empty = All / Todos).
+  String _boxerFilter = '';
+  String _sessionFilter = '';
 
   @override
   void initState() {
@@ -49,7 +56,7 @@ class _TrainerMatchApprovalsScreenState
     });
 
     try {
-      final approvals = await _service.getPendingApprovals();
+      final approvals = await _service.getAllApprovals();
       if (!mounted) return;
       setState(() {
         _approvals = approvals;
@@ -70,7 +77,47 @@ class _TrainerMatchApprovalsScreenState
           _isRefreshing = false;
         });
       }
+      TrainerPendingCounts.instance.refresh();
     }
+  }
+
+  List<ApprovalFilterOption> get _boxerOptions {
+    final names = <String, String>{};
+    for (final a in _approvals) {
+      for (final b in a.reviewedBoxers) {
+        names[b.userId] = b.displayName;
+      }
+    }
+    return names.entries
+        .map((e) => ApprovalFilterOption(e.key, e.value))
+        .toList()
+      ..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+  }
+
+  List<ApprovalFilterOption> get _sessionOptions {
+    return _approvals
+        .map(
+          (a) => ApprovalFilterOption(
+            a.matchRequestId,
+            '#${a.shortId} · ${a.challenger.displayName} vs '
+            '${a.defender.displayName}'
+            '${a.sessionLabel.isEmpty ? '' : ' · ${a.sessionLabel}'}',
+          ),
+        )
+        .toList();
+  }
+
+  List<TrainerMatchApproval> get _visible {
+    return _approvals.where((a) {
+      if (_sessionFilter.isNotEmpty && a.matchRequestId != _sessionFilter) {
+        return false;
+      }
+      if (_boxerFilter.isNotEmpty &&
+          !a.reviewedBoxers.any((b) => b.userId == _boxerFilter)) {
+        return false;
+      }
+      return true;
+    }).toList();
   }
 
   Future<void> _approve(TrainerMatchApproval approval) async {
@@ -89,20 +136,19 @@ class _TrainerMatchApprovalsScreenState
   }
 
   Future<void> _decline(TrainerMatchApproval approval) async {
-    final reason = await _messageDialog(
-      title: 'Decline match',
-      label: 'Reason (optional)',
-      actionLabel: 'Decline',
-      requiredMessage: false,
+    // BR-UAT-V6-005: a rejection always needs a reason.
+    final reason = await askRejectionReason(
+      context,
+      title: tr('Reject sparring request', 'Rechazar solicitud de sparring'),
     );
-    if (reason == null) return;
+    if (reason == null || reason.trim().isEmpty) return;
     await _performAction(
       approval,
       () => _service.decline(
         matchRequestId: approval.matchRequestId,
         message: reason,
       ),
-      'Match declined.',
+      tr('Request rejected.', 'Solicitud rechazada.'),
     );
   }
 
@@ -173,43 +219,6 @@ class _TrainerMatchApprovalsScreenState
     );
   }
 
-  Future<String?> _messageDialog({
-    required String title,
-    required String label,
-    required String actionLabel,
-    required bool requiredMessage,
-  }) async {
-    final controller = TextEditingController();
-    final result = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: BrioText(title),
-        content: TextField(
-          controller: controller,
-          maxLines: 4,
-          maxLength: 500,
-          decoration: InputDecoration(labelText: translateUi(label)),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const BrioText('Back'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final message = controller.text.trim();
-              if (requiredMessage && message.isEmpty) return;
-              Navigator.of(dialogContext).pop(message);
-            },
-            child: BrioText(actionLabel),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    return result;
-  }
-
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -242,7 +251,7 @@ class _TrainerMatchApprovalsScreenState
         surfaceTintColor: AppColors.background,
         elevation: 0,
         title: BrioText(
-          tr('Direct match requests', 'Solicitudes directas'),
+          tr('Direct fight approvals', 'Solicitudes directas de combate'),
           style: const TextStyle(
             color: AppColors.textPrimary,
             fontSize: 17,
@@ -269,6 +278,10 @@ class _TrainerMatchApprovalsScreenState
       );
     }
 
+    final visible = _visible;
+    final pending = visible.where((a) => a.canDecide).toList();
+    final decided = visible.where((a) => !a.canDecide).toList();
+
     return RefreshIndicator(
       onRefresh: () => _loadApprovals(refresh: true),
       color: AppColors.primary,
@@ -276,23 +289,48 @@ class _TrainerMatchApprovalsScreenState
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
         children: [
-          const BrioText(
-            'Review proposed matches involving your connected boxers.',
-            style: TextStyle(
+          BrioText(
+            tr(
+              'Review direct sparring requests involving your boxers.',
+              'Revisa las solicitudes directas de sparring de tus boxeadores.',
+            ),
+            style: const TextStyle(
               color: AppColors.textSecondary,
               fontSize: 12,
               height: 1.45,
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
+          ApprovalFilterBar(
+            firstLabel: tr('Boxer', 'Boxeador'),
+            firstOptions: _boxerOptions,
+            firstValue: _boxerFilter,
+            onFirstChanged: (v) => setState(() => _boxerFilter = v),
+            secondLabel: tr('Sparring session', 'Sesión de sparring'),
+            secondOptions: _sessionOptions,
+            secondValue: _sessionFilter,
+            onSecondChanged: (v) => setState(() => _sessionFilter = v),
+          ),
+          const SizedBox(height: 20),
           if (_approvals.isEmpty)
-            const _MessageView(
+            _MessageView(
               icon: Icons.fact_check_outlined,
-              title: 'No pending approvals',
-              message: 'New match proposals will appear here.',
+              title: tr('No pending approvals', 'No hay aprobaciones pendientes'),
+              message: tr(
+                'New sparring requests of your boxers will appear here.',
+                'Las nuevas solicitudes de sparring de tus boxeadores aparecerán aquí.',
+              ),
             )
-          else
-            ..._approvals.map(
+          else ...[
+            if (pending.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text(
+                  tr('Nothing waiting for your decision.', 'Nada esperando tu decisión.'),
+                  style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5),
+                ),
+              ),
+            ...pending.map(
               (approval) => Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: _ApprovalCard(
@@ -301,8 +339,97 @@ class _TrainerMatchApprovalsScreenState
                 ),
               ),
             ),
+            if (decided.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                tr('History', 'Historial'),
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              ...decided.map(
+                (approval) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _ApprovalCard(
+                    approval: approval,
+                    onTap: () => _openDetails(approval),
+                  ),
+                ),
+              ),
+            ],
+          ],
         ],
       ),
+    );
+  }
+}
+
+/// Per-party decisions of a direct request (V6-005).
+class _PartyStatuses extends StatelessWidget {
+  const _PartyStatuses({required this.approval});
+  final TrainerMatchApproval approval;
+
+  @override
+  Widget build(BuildContext context) {
+    String boxerFor(String boxerUserId) {
+      if (boxerUserId == approval.challenger.userId) {
+        return approval.challenger.displayName;
+      }
+      if (boxerUserId == approval.defender.userId) {
+        return approval.defender.displayName;
+      }
+      return tr('Boxer', 'Boxeador');
+    }
+
+    final myIds = approval.myApprovals.map((a) => a.boxerUserId).toSet();
+    final reasons = <String>[
+      if (approval.rejectionReason.isNotEmpty) approval.rejectionReason,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DecisionRow(
+          label: tr(
+            'Opponent (${approval.defender.displayName})',
+            'Oponente (${approval.defender.displayName})',
+          ),
+          value: decisionLabel(approval.opponentDecision),
+          tone: toneForDecision(approval.opponentDecision),
+        ),
+        ...approval.trainerApprovals.map(
+          (a) => DecisionRow(
+            label: myIds.contains(a.boxerUserId) &&
+                    approval.myApprovals.any(
+                      (m) => m.trainerUserId == a.trainerUserId,
+                    )
+                ? tr(
+                    'You for ${boxerFor(a.boxerUserId)}',
+                    'Tú por ${boxerFor(a.boxerUserId)}',
+                  )
+                : tr(
+                    'Trainer of ${boxerFor(a.boxerUserId)}',
+                    'Entrenador de ${boxerFor(a.boxerUserId)}',
+                  ),
+            value: decisionLabel(a.status),
+            tone: toneForDecision(a.status),
+          ),
+        ),
+        if (reasons.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              tr('Reason: ${reasons.first}', 'Motivo: ${reasons.first}'),
+              style: const TextStyle(
+                color: Color(0xFFC62828),
+                fontSize: 11.5,
+                height: 1.35,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -328,6 +455,25 @@ class _ApprovalCard extends StatelessWidget {
           ),
           child: Column(
             children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      tr('Request #${approval.shortId}', 'Solicitud #${approval.shortId}'),
+                      style: const TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  ApprovalStatusChip(
+                    label: directRequestStatusLabel(approval.status),
+                    tone: toneForDecision(approval.status),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(child: _BoxerMini(boxer: approval.challenger)),
@@ -371,6 +517,25 @@ class _ApprovalCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (approval.reviewedBoxers.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    tr(
+                      'Reviewing for: ${approval.reviewedBoxers.map((b) => b.displayName).join(' & ')}',
+                      'Revisas por: ${approval.reviewedBoxers.map((b) => b.displayName).join(' y ')}',
+                    ),
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              _PartyStatuses(approval: approval),
             ],
           ),
         ),
@@ -415,8 +580,18 @@ class _BoxerMini extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        BrioText(
-          boxer.weightClass,
+        Text(
+          <String>[
+            boxer.weight.isEmpty ? '' : '${boxer.weight} kg',
+            boxer.weightClass.replaceAll('_', ' '),
+          ].where((v) => v.isNotEmpty).join(' · '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: AppColors.textMuted, fontSize: 9.5),
+        ),
+        Text(
+          _levelLabel(boxer.boxingLevel),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(color: AppColors.textMuted, fontSize: 9.5),
@@ -424,6 +599,19 @@ class _BoxerMini extends StatelessWidget {
       ],
     );
   }
+}
+
+String _levelLabel(String level) {
+  final value = level.toUpperCase();
+  if (value.contains('PRO')) return tr('Professional', 'Profesional');
+  if (value.contains('AMATEUR')) return tr('Amateur', 'Amateur');
+  return level
+      .replaceAll('_', ' ')
+      .toLowerCase()
+      .split(' ')
+      .where((w) => w.isNotEmpty)
+      .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+      .join(' ');
 }
 
 class _ApprovalDetails extends StatelessWidget {
@@ -500,38 +688,44 @@ class _ApprovalDetails extends StatelessWidget {
             _Detail('Sparring price', approval.formattedPrice),
             if (approval.additionalMessage.isNotEmpty)
               _Detail('Message', approval.additionalMessage),
-            const SizedBox(height: 22),
-            OutlinedButton(
-              onPressed: isUpdating ? null : onRequestChanges,
-              child: const BrioText('Request changes'),
+            const SizedBox(height: 18),
+            Text(
+              tr('Request #${approval.shortId}', 'Solicitud #${approval.shortId}'),
+              style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton(
-                    onPressed: isUpdating ? null : onDecline,
-                    child: const BrioText('Decline'),
+                  child: Text(
+                    tr('Overall status', 'Estado general'),
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 11.5,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: isUpdating ? null : onApprove,
-                    child: isUpdating
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.white,
-                            ),
-                          )
-                        : const BrioText('Approve'),
-                  ),
+                ApprovalStatusChip(
+                  label: directRequestStatusLabel(approval.status),
+                  tone: toneForDecision(approval.status),
                 ),
               ],
             ),
+            const SizedBox(height: 6),
+            _PartyStatuses(approval: approval),
+            if (approval.canDecide) ...[
+              const SizedBox(height: 22),
+              OutlinedButton(
+                onPressed: isUpdating ? null : onRequestChanges,
+                child: BrioText(tr('Request changes', 'Solicitar cambios')),
+              ),
+              const SizedBox(height: 10),
+              ApproveRejectButtons(
+                busy: isUpdating,
+                onApprove: onApprove,
+                onReject: onDecline,
+              ),
+            ],
           ],
         ),
       ),

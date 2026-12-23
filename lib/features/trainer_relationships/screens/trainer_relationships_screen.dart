@@ -862,6 +862,18 @@ class _StatusBadge extends StatelessWidget {
         foreground = AppColors.textSecondary;
         label = 'Declined';
 
+      // An affiliation that was confirmed and later ended.
+      case 'DISCONNECTED':
+        background = const Color(0xFFF1F1F3);
+        foreground = AppColors.textSecondary;
+        label = 'Unlinked';
+
+      // A request the boxer withdrew before it was answered.
+      case 'CANCELLED':
+        background = const Color(0xFFF1F1F3);
+        foreground = AppColors.textSecondary;
+        label = 'Withdrawn';
+
       default:
         background = AppColors.accentCream;
         foreground = const Color(0xFF8A651E);

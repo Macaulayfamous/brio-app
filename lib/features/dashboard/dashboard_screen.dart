@@ -91,11 +91,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
+    BadgeCounts.instance.addListener(_onBadges);
     _load();
+  }
+
+  // BR-UAT-002: the Panel repaints whenever the header bell changes.
+  void _onBadges() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    BadgeCounts.instance.removeListener(_onBadges);
     _notifications.dispose();
     _social.dispose();
     _profiles.dispose();
@@ -168,10 +175,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  // PR-UAT-V4-004: same numbers as the header bell / messages badges.
-  int get _unreadMessages => _alerts?.unreadMessages ?? 0;
+  // PR-UAT-V4-004 / BR-UAT-002: one shared source with the header bell
+  // and messages icon, so the numbers can never drift apart.
+  int get _unreadMessages => BadgeCounts.instance.messages;
 
-  int get _unreadAlerts => _alerts?.unreadAlerts ?? 0;
+  int get _unreadAlerts => BadgeCounts.instance.alerts;
 
   void _openNotifications() async {
     await Navigator.of(context).push<void>(

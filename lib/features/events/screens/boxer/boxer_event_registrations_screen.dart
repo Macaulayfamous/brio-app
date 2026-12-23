@@ -52,6 +52,7 @@ class _BoxerEventRegistrationsScreenState
     }
 
     return _registrations.where((item) {
+      if (_selectedStatus == 'PENDING') return item.isPending;
       return item.status.toUpperCase() == _selectedStatus;
     }).toList();
   }
@@ -114,8 +115,19 @@ class _BoxerEventRegistrationsScreenState
     });
 
     try {
-      BrioEvent? event = registration.event;
-      event ??= await _eventService.getEvent(registration.eventId);
+      // BR-UAT-V6-002: always open the full event (weight categories, age
+      // groups, documents, price), so re-registering from Solicitudes >
+      // Eventos shows exactly the same form as the main Events route. The
+      // summary inside the registration does not carry those settings.
+      BrioEvent? event;
+      try {
+        event = await _eventService.getEvent(registration.eventId);
+      } catch (_) {
+        event = registration.event;
+      }
+      if (event == null) {
+        throw Exception(tr('This event is no longer available.', 'Este evento ya no está disponible.'));
+      }
 
       if (!mounted) {
         return;
@@ -411,27 +423,31 @@ class _RegistrationCard extends StatelessWidget {
               const SizedBox(height: 14),
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: BrioText(
-                      registration.hasMatch
-                          ? 'Match assigned'
-                          : registration.statusLabel,
-                      style: TextStyle(
-                        color: color,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
+                  Flexible(
+                    flex: 3,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: BrioText(
+                        registration.hasMatch
+                            ? 'Match assigned'
+                            : registration.statusLabel,
+                        maxLines: 2,
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 10),
                   Flexible(
                     child: BrioText(
                       registration.division.boxingLevelLabel,
@@ -606,6 +622,14 @@ class _StateView extends StatelessWidget {
 String _statusLabel(String status) {
   if (status == 'ALL') {
     return 'All';
+  }
+  switch (status) {
+    case 'PENDING':
+      return tr('Pending', 'Pendiente');
+    case 'PENDING_TRAINER_APPROVAL':
+      return tr('Pending trainer approval', 'Pendiente de aprobación del entrenador');
+    case 'PENDING_PROMOTER_APPROVAL':
+      return tr('Pending promoter approval', 'Pendiente de aprobación del promotor');
   }
 
   return status

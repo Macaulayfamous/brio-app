@@ -5,6 +5,7 @@ import '../../../core/constants/api_endpoints.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/session_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../trainer/widgets/approval_widgets.dart';
 import 'match_request_detail_screen.dart';
 
 class MatchRequestsScreen extends StatefulWidget {
@@ -187,6 +188,17 @@ class _MatchRequestsScreenState extends State<MatchRequestsScreen> {
       return;
     }
 
+    // BR-UAT-V6-005: rejecting needs a reason, shared with everyone involved.
+    String reason = '';
+    if (!accept) {
+      final typed = await askRejectionReason(
+        context,
+        title: tr('Reject sparring request', 'Rechazar solicitud de sparring'),
+      );
+      if (typed == null || typed.trim().isEmpty || !mounted) return;
+      reason = typed.trim();
+    }
+
     setState(() {
       _updatingRequestId = request.matchRequestId;
     });
@@ -200,6 +212,7 @@ class _MatchRequestsScreenState extends State<MatchRequestsScreen> {
         body: <String, dynamic>{
           'matchRequestId': request.matchRequestId,
           'action': accept ? 'ACCEPTED' : 'DECLINED',
+          if (reason.isNotEmpty) 'reason': reason,
         },
       );
 
@@ -208,7 +221,9 @@ class _MatchRequestsScreenState extends State<MatchRequestsScreen> {
       }
 
       _showMessage(
-        accept ? 'Match request accepted.' : 'Match request declined.',
+        accept
+            ? tr('Match request accepted.', 'Solicitud aceptada.')
+            : tr('Match request rejected.', 'Solicitud rechazada.'),
       );
 
       await _loadRequests(refresh: true);
@@ -665,7 +680,7 @@ class _StatusBadge extends StatelessWidget {
 
       foreground = const Color(0xFF276B45);
 
-      label = 'Match ready';
+      label = tr('Confirmed', 'Confirmado');
     } else if (normalized == 'DECLINED' ||
         normalized == 'TRAINER_DECLINED' ||
         normalized == 'CANCELLED') {
@@ -673,11 +688,13 @@ class _StatusBadge extends StatelessWidget {
 
       foreground = AppColors.textSecondary;
 
-      label = _friendlyStatus(normalized);
+      label = normalized == 'CANCELLED'
+          ? tr('Withdrawn', 'Retirado')
+          : tr('Rejected', 'Rechazado');
     } else if (normalized == 'PENDING_TRAINER_APPROVAL') {
       background = AppColors.goldSoft;
       foreground = AppColors.goldDark;
-      label = 'Trainer review';
+      label = tr('Pending trainer approval', 'Pendiente de aprobación del entrenador');
     } else if (normalized == 'TRAINER_CHANGES_REQUESTED') {
       background = AppColors.goldSoft;
       foreground = AppColors.goldDark;
@@ -688,7 +705,7 @@ class _StatusBadge extends StatelessWidget {
       foreground = AppColors.goldDark;
 
       label = normalized == 'PENDING'
-          ? 'Pending opponent'
+          ? tr('Pending opponent acceptance', 'Pendiente de aceptación del oponente')
           : _friendlyStatus(normalized);
     }
 
@@ -836,7 +853,12 @@ class _MatchRequest {
     required this.sparringPrice,
     required this.currency,
     required this.trainerApprovals,
+    this.opponentAcceptance = '',
+    this.rejectionReason = '',
   });
+
+  final String opponentAcceptance;
+  final String rejectionReason;
 
   final String matchRequestId;
   final String status;
@@ -953,6 +975,8 @@ class _MatchRequest {
       trainerApprovals: trainerApprovals
           .map((approval) => approval.toDetailData())
           .toList(),
+      opponentAcceptance: opponentAcceptance,
+      rejectionReason: rejectionReason,
     );
   }
 
@@ -981,6 +1005,8 @@ class _MatchRequest {
       sparringPrice: _doubleValue(json['sparringPrice']),
       currency: _stringValue(json['currency'], fallback: 'MXN').toUpperCase(),
       trainerApprovals: _trainerApprovalList(json['trainerApprovals']),
+      opponentAcceptance: _stringValue(json['opponentAcceptance']).toUpperCase(),
+      rejectionReason: _stringValue(json['rejectionReason']),
     );
   }
 }

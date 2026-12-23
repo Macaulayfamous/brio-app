@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/api_endpoints.dart';
 import '../../../core/localization/app_locale.dart';
@@ -55,6 +56,8 @@ class _SafetyDataState extends State<_SafetyData> {
   final _api = ApiClient();
   List<Map<String, dynamic>>? _rows;
   List<Map<String, dynamic>> _events = const [];
+  // BR-UAT-006: the organizer's own files, shown apart from boxer documents.
+  List<Map<String, dynamic>> _eventDocs = const [];
   bool _failed = false;
   String? _policyEn;
   String? _policyEs;
@@ -85,6 +88,7 @@ class _SafetyDataState extends State<_SafetyData> {
       setState(() {
         _rows = list(r['submissions']);
         _events = list(r['events']);
+        _eventDocs = list(r['eventDocuments']);
         _failed = false;
         final policy = r['retentionPolicy'];
         if (policy is Map) {
@@ -202,6 +206,7 @@ class _SafetyDataState extends State<_SafetyData> {
           (rows) => _DocumentsTab(
             rows: rows,
             events: _events,
+            eventDocuments: _eventDocs,
             onRefresh: _load,
             onOpen: _open,
             onDelete: _delete,
@@ -250,6 +255,7 @@ class _DocumentsTab extends StatefulWidget {
   const _DocumentsTab({
     required this.rows,
     required this.events,
+    required this.eventDocuments,
     required this.onRefresh,
     required this.onOpen,
     required this.onDelete,
@@ -258,6 +264,7 @@ class _DocumentsTab extends StatefulWidget {
 
   final List<Map<String, dynamic>> rows;
   final List<Map<String, dynamic>> events;
+  final List<Map<String, dynamic>> eventDocuments;
   final Future<void> Function() onRefresh;
   final Future<void> Function(Map<String, dynamic> row) onOpen;
   final Future<void> Function(Map<String, dynamic> row) onDelete;
@@ -286,6 +293,9 @@ class _DocumentsTabState extends State<_DocumentsTab> {
         .toList();
     int count(_Bucket b) => scoped.where((r) => _bucketOf(r) == b).length;
     final visible = scoped.where((r) => _bucketOf(r) == _bucket).toList();
+    final eventDocs = widget.eventDocuments
+        .where((d) => _eventId == null || d['eventId'] == _eventId)
+        .toList();
 
     return RefreshIndicator(
       onRefresh: widget.onRefresh,
@@ -344,6 +354,8 @@ class _DocumentsTabState extends State<_DocumentsTab> {
             ],
           ),
           const SizedBox(height: 12),
+          _EventDocumentsTile(documents: eventDocs),
+          const SizedBox(height: 14),
           SegmentedButton<_Bucket>(
             showSelectedIcon: false,
             segments: [
@@ -810,4 +822,194 @@ class RetentionPolicyNote extends StatelessWidget {
       ],
     ),
   );
+}
+
+
+/// BR-UAT-006: the organizer's requirements and reference files. They sit
+/// apart from the review tabs and never change the review counts.
+class _EventDocumentsTile extends StatelessWidget {
+  const _EventDocumentsTile({required this.documents});
+
+  final List<Map<String, dynamic>> documents;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = documents.length;
+    return BrioCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      onTap: () => _showEventDocuments(context, documents),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: AppColors.primarySoft,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.folder_outlined,
+              color: AppColors.primary,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                BrioText(
+                  tr('Event documents', 'Documentos del evento'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                BrioText(
+                  tr(
+                    'Your requirements and reference files. Not reviewed.',
+                    'Tus requisitos y archivos de referencia. No se revisan.',
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          BrioPill('$count'),
+          const Icon(
+            Icons.chevron_right_rounded,
+            color: AppColors.textMuted,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+void _showEventDocuments(
+  BuildContext context,
+  List<Map<String, dynamic>> documents,
+) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: AppColors.surface,
+    builder: (sheetContext) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(sheetContext).size.height * .75,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+              child: BrioText(
+                tr('Event documents', 'Documentos del evento'),
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            if (documents.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+                child: BrioText(
+                  tr(
+                    'Files you add to your events (requirements, rules, forms) will appear here.',
+                    'Aquí aparecerán los archivos que agregues a tus eventos (requisitos, reglas, formularios).',
+                  ),
+                  style: const TextStyle(color: AppColors.textSecondary),
+                ),
+              )
+            else
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
+                  itemCount: documents.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (_, i) => _EventDocumentRow(doc: documents[i]),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _EventDocumentRow extends StatelessWidget {
+  const _EventDocumentRow({required this.doc});
+
+  final Map<String, dynamic> doc;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = '${doc['downloadUrl'] ?? ''}'.trim();
+    final title = '${doc['title'] ?? ''}'.trim();
+    return BrioCard(
+      padding: const EdgeInsets.all(12),
+      onTap: url.isEmpty
+          ? null
+          : () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+      child: Row(
+        children: [
+          const Icon(Icons.description_outlined, color: AppColors.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                BrioText(
+                  title.isEmpty ? tr('Document', 'Documento') : title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 2),
+                BrioText(
+                  '${doc['eventName'] ?? ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (doc['required'] == true) ...[
+            const SizedBox(width: 8),
+            BrioPill(
+              tr('Required', 'Obligatorio'),
+              color: AppColors.warning,
+              background: AppColors.warningSoft,
+            ),
+          ],
+          if (url.isNotEmpty) ...[
+            const SizedBox(width: 6),
+            const Icon(
+              Icons.open_in_new_rounded,
+              size: 18,
+              color: AppColors.textMuted,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }

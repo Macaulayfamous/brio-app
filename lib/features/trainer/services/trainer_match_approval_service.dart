@@ -36,6 +36,31 @@ class TrainerMatchApprovalService {
         .toList();
   }
 
+  /// BR-UAT-V6-005: pending requests first, then decided ones (history).
+  Future<List<TrainerMatchApproval>> getAllApprovals() async {
+    final idToken = await _requireIdToken();
+
+    final response = await _apiClient.get(
+      ApiEndpoints.pendingMatchApprovals,
+      accessToken: idToken,
+    );
+
+    final data = _extractData(response);
+    final value = data['approvals'] ?? data['pendingApprovals'];
+    if (value is! List) {
+      return const <TrainerMatchApproval>[];
+    }
+
+    return value
+        .whereType<Map>()
+        .map(
+          (item) =>
+              TrainerMatchApproval.fromJson(Map<String, dynamic>.from(item)),
+        )
+        .where((approval) => approval.matchRequestId.isNotEmpty)
+        .toList();
+  }
+
   Future<TrainerMatchApproval> approve({
     required String matchRequestId,
     String message = '',
@@ -126,6 +151,10 @@ class TrainerMatchApprovalService {
       throw const ApiException(
         message: 'Message cannot exceed 500 characters.',
       );
+    }
+
+    if (normalizedAction == 'DECLINED' && normalizedMessage.isEmpty) {
+      throw const ApiException(message: 'A rejection reason is required.');
     }
 
     if (normalizedAction == 'CHANGES_REQUESTED' && normalizedMessage.isEmpty) {

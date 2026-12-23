@@ -9,6 +9,7 @@ import '../../events/screens/boxer/boxer_event_detail_screen.dart';
 import '../../events/screens/organizer/organizer_event_detail_screen.dart';
 import '../../events/screens/organizer/event_registrations_screen.dart';
 import '../../events/screens/trainer/trainer_event_match_approvals_screen.dart';
+import '../../trainer/screens/trainer_match_approvals_screen.dart';
 import '../../events/services/event_service.dart';
 import '../../trainer_relationships/screens/trainer_relationships_screen.dart';
 import '../services/badge_counts.dart';
@@ -47,6 +48,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<void> _refresh() async {
     try {
       final r = await _service.list();
+      // BR-UAT-002: the bell and the Panel follow what this list shows.
+      BadgeCounts.instance.set(
+        alerts: r.unreadAlerts,
+        messages: r.unreadMessages,
+      );
       if (mounted) {
         setState(() {
           _result = r;
@@ -59,6 +65,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> _markAllRead() async {
+    BadgeCounts.instance.set(
+      alerts: 0,
+      messages: BadgeCounts.instance.messages,
+    );
     try {
       await _service.markAllRead();
     } finally {
@@ -69,7 +79,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Future<void> _open(BrioNotification n) async {
     if (!n.isRead) {
-      // GT-UAT-004: reading one alert clears only that alert's count.
+      // GT-UAT-004 / BR-UAT-002: reading one alert lowers both counts by
+      // one straight away; the server number follows.
+      final badges = BadgeCounts.instance;
+      badges.set(alerts: badges.alerts - 1, messages: badges.messages);
       await _service.markRead(n.notificationKey).catchError((_) {});
       BadgeCounts.instance.refresh();
     }
@@ -117,8 +130,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   BrioEmptyState(
                     title: tr('Nothing new', 'Nada nuevo'),
                     message: tr(
-                      'Requests, approvals, documents, messages and activity on your posts will show here.',
-                      'Aquí verás solicitudes, aprobaciones, documentos, mensajes y la actividad de tus publicaciones.',
+                      'Requests, approvals, documents and activity on your posts will show here.',
+                      'Aquí verás solicitudes, aprobaciones, documentos y la actividad de tus publicaciones.',
                     ),
                   ),
                 ],
@@ -370,6 +383,14 @@ Future<void> openNotificationTarget(
           ),
         );
       }
+      return;
+    // BR-UAT-V6-005: trainers go straight to Direct fight approvals.
+    case 'DIRECT_MATCH_APPROVAL':
+      await nav.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const TrainerMatchApprovalsScreen(),
+        ),
+      );
       return;
     case 'MATCH_REQUEST':
       await nav.push<void>(

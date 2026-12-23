@@ -7,6 +7,9 @@ import '../../../../core/localization/app_locale.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/ui/brio_art.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../trainer/models/trainer_registration_approval.dart'
+    show decisionLabel;
+import '../../../trainer/widgets/approval_widgets.dart';
 import '../../models/brio_event.dart';
 import '../../models/event_registration.dart';
 import '../../services/event_registration_service.dart';
@@ -684,6 +687,30 @@ class _BoxerEventDetailScreenState extends State<BoxerEventDetailScreen> {
       );
     }
 
+    // BR-UAT-003: after withdrawing, the boxer can register again while
+    // registration is open. It starts a fresh request (new approvals and
+    // documents); the withdrawn one stays in the history.
+    if (registration.isWithdrawn) {
+      if (!widget.event.canRegister) {
+        return _BottomNotice(
+          icon: Icons.lock_outline_rounded,
+          message: tr(
+            'You withdrew and registration is now closed.',
+            'Te retiraste y la inscripción ya está cerrada.',
+          ),
+        );
+      }
+      return _BottomButton(
+        label: _isSubmitting
+            ? tr('Preparing...', 'Preparando...')
+            : widget.event.registration.isPaid
+            ? '${tr('Register again', 'Volver a inscribirme')} • ${widget.event.registration.formattedFee}'
+            : tr('Register again', 'Volver a inscribirme'),
+        icon: Icons.replay_rounded,
+        onPressed: _isSubmitting ? null : _register,
+      );
+    }
+
     if (registration.needsDocuments &&
         !registration.isWithdrawn &&
         !registration.isRejected) {
@@ -882,8 +909,11 @@ class _RegistrationStatusCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                BrioText(
-                  'Registration ${registration.statusLabel}',
+                Text(
+                  tr(
+                    'Registration: ${registration.statusLabel}',
+                    'Registro: ${registration.statusLabel}',
+                  ),
                   style: TextStyle(
                     color: color,
                     fontSize: 12,
@@ -895,7 +925,15 @@ class _RegistrationStatusCard extends StatelessWidget {
                   registration.hasMatch
                       ? 'You have been placed in a match.'
                       : registration.isPending
-                      ? 'Waiting for the organizer to review your registration.'
+                      ? (registration.effectiveTrainerDecision == 'NOT_REQUIRED'
+                            ? tr(
+                                'Waiting for the organizer to review your registration.',
+                                'Esperando que el organizador revise tu registro.',
+                              )
+                            : tr(
+                                'The promoter and your trainer must both approve.',
+                                'El promotor y tu entrenador deben aprobar.',
+                              ))
                       : registration.isApproved
                       ? 'You are eligible to be placed in a match.'
                       : registration.rejectionReason.isNotEmpty
@@ -907,6 +945,24 @@ class _RegistrationStatusCard extends StatelessWidget {
                     height: 1.4,
                   ),
                 ),
+                // BR-UAT-V6-004: both decisions, so the boxer sees who is
+                // still pending.
+                if (!registration.isWithdrawn &&
+                    !registration.hasMatch &&
+                    (registration.isPending || registration.isRejected)) ...[
+                  const SizedBox(height: 8),
+                  DecisionRow(
+                    label: tr('Promoter', 'Promotor'),
+                    value: decisionLabel(registration.effectivePromoterDecision),
+                    tone: toneForDecision(registration.effectivePromoterDecision),
+                  ),
+                  if (registration.effectiveTrainerDecision != 'NOT_REQUIRED')
+                    DecisionRow(
+                      label: tr('Trainer', 'Entrenador'),
+                      value: decisionLabel(registration.effectiveTrainerDecision),
+                      tone: toneForDecision(registration.effectiveTrainerDecision),
+                    ),
+                ],
               ],
             ),
           ),

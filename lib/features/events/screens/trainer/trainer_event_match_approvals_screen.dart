@@ -5,6 +5,10 @@ import 'package:brio/core/localization/app_locale.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../models/event_match.dart';
 import '../../services/event_match_service.dart';
+import '../../../trainer/models/trainer_registration_approval.dart';
+import '../../../trainer/services/trainer_pending_counts.dart';
+import '../../../trainer/services/trainer_registration_approval_service.dart';
+import '../../../trainer/widgets/approval_widgets.dart';
 
 class TrainerEventMatchApprovalsScreen extends StatefulWidget {
   const TrainerEventMatchApprovalsScreen({super.key});
@@ -17,56 +21,196 @@ class TrainerEventMatchApprovalsScreen extends StatefulWidget {
 class _TrainerEventMatchApprovalsScreenState
     extends State<TrainerEventMatchApprovalsScreen> {
   late final EventMatchService _service;
+  late final TrainerRegistrationApprovalService _registrationService;
 
   List<EventMatch> _matches = const <EventMatch>[];
+  // BR-UAT-V6-004: event registrations that need this trainer's decision.
+  List<TrainerRegistrationApproval> _registrations =
+      const <TrainerRegistrationApproval>[];
   final Set<String> _respondingIds = <String>{};
 
   bool _isLoading = true;
   String? _errorMessage;
 
+  // Independent, combinable filters (empty = All / Todos).
+  String _eventFilter = '';
+  String _boxerFilter = '';
+
   @override
   void initState() {
     super.initState();
     _service = EventMatchService();
+    _registrationService = TrainerRegistrationApprovalService();
     _loadApprovals();
   }
 
   @override
   void dispose() {
     _service.dispose();
+    _registrationService.dispose();
     super.dispose();
   }
 
   Future<void> _loadApprovals({bool showLoading = true}) async {
-    if (showLoading) {
+    if (showLoading && _matches.isEmpty && _registrations.isEmpty) {
       setState(() {
         _isLoading = true;
         _errorMessage = null;
       });
     }
 
-    try {
-      final matches = await _service.getPendingTrainerApprovals();
+    Object? firstError;
+    final results = await Future.wait<Object?>([
+      _service.getPendingTrainerApprovals().catchError((Object e) {
+        firstError ??= e;
+        return _matches;
+      }),
+      _registrationService.getApprovals().catchError((Object e) {
+        firstError ??= e;
+        return _registrations;
+      }),
+    ]);
 
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        _matches = matches;
-        _isLoading = false;
-        _errorMessage = null;
-      });
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        _isLoading = false;
-        _errorMessage = _cleanError(error);
-      });
+    if (!mounted) {
+      return;
     }
+
+    setState(() {
+      _matches = results[0] as List<EventMatch>;
+      _registrations = results[1] as List<TrainerRegistrationApproval>;
+      _isLoading = false;
+      _errorMessage = firstError != null &&
+              _matches.isEmpty &&
+              _registrations.isEmpty
+          ? _cleanError(firstError!)
+          : null;
+    });
+    TrainerPendingCounts.instance.refresh();
+  }
+
+  // ---- V6-004 registration decisions ----
+
+  Future<void> _approveRegistration(TrainerRegistrationApproval item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(tr('Approve registration?', '¿Aprobar registro?')),
+        content: Text(
+          tr(
+            'Approve ${item.boxerName} for ${item.eventName}?',
+            '¿Aprobar a ${item.boxerName} en ${item.eventName}?',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(tr('Cancel', 'Cancelar')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(tr('Approve', 'Aprobar')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _decideRegistration(
+      item,
+      () => _registrationService.approve(item.registrationId),
+      tr('Registration approved.', 'Registro aprobado.'),
+    );
+  }
+
+  Future<void> _rejectRegistration(TrainerRegistrationApproval item) async {
+    final reason = await askRejectionReason(
+      context,
+      title: tr('Reject registration', 'Rechazar registro'),
+    );
+    if (reason == null || reason.trim().isEmpty) return;
+    await _decideRegistration(
+      item,
+      () => _registrationService.reject(item.registrationId, reason),
+      tr('Registration rejected.', 'Registro rechazado.'),
+    );
+  }
+
+  Future<void> _decideRegistration(
+    TrainerRegistrationApproval item,
+    Future<void> Function() action,
+    String successMessage,
+  ) async {
+    if (_respondingIds.contains(item.registrationId)) return;
+    setState(() => _respondingIds.add(item.registrationId));
+    try {
+      await action();
+      if (!mounted) return;
+      _showMessage(successMessage);
+      await _loadApprovals(showLoading: false);
+    } catch (error) {
+      if (mounted) _showMessage(_cleanError(error));
+    } finally {
+      if (mounted) {
+        setState(() => _respondingIds.remove(item.registrationId));
+      }
+    }
+  }
+
+  // ---- filters ----
+
+  List<ApprovalFilterOption> get _eventOptions {
+    final names = <String, String>{};
+    for (final r in _registrations) {
+      names[r.eventId] = r.eventName.isEmpty ? tr('Event', 'Evento') : r.eventName;
+    }
+    for (final m in _matches) {
+      names.putIfAbsent(m.eventId, () => tr('Event', 'Evento'));
+    }
+    final list = names.entries
+        .map((e) => ApprovalFilterOption(e.key, e.value))
+        .toList()
+      ..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+    return list;
+  }
+
+  List<ApprovalFilterOption> get _boxerOptions {
+    final names = <String, String>{};
+    for (final r in _registrations) {
+      names[r.boxerUserId] = r.boxerName;
+    }
+    for (final m in _matches) {
+      for (final f in <EventMatchFighter>[m.fighterA, m.fighterB]) {
+        if (f.trainerUserId.isNotEmpty && f.boxerUserId.isNotEmpty) {
+          names.putIfAbsent(f.boxerUserId, () => f.boxer.displayName);
+        }
+      }
+    }
+    final list = names.entries
+        .map((e) => ApprovalFilterOption(e.key, e.value))
+        .toList()
+      ..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+    return list;
+  }
+
+  List<TrainerRegistrationApproval> get _visibleRegistrations {
+    return _registrations.where((r) {
+      if (_eventFilter.isNotEmpty && r.eventId != _eventFilter) return false;
+      if (_boxerFilter.isNotEmpty && r.boxerUserId != _boxerFilter) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  List<EventMatch> get _visibleMatches {
+    return _matches.where((m) {
+      if (_eventFilter.isNotEmpty && m.eventId != _eventFilter) return false;
+      if (_boxerFilter.isNotEmpty &&
+          m.fighterA.boxerUserId != _boxerFilter &&
+          m.fighterB.boxerUserId != _boxerFilter) {
+        return false;
+      }
+      return true;
+    }).toList();
   }
 
   String _cleanError(Object error) {
@@ -287,9 +431,9 @@ class _TrainerEventMatchApprovalsScreenState
         backgroundColor: AppColors.background,
         surfaceTintColor: AppColors.background,
         elevation: 0,
-        title: const BrioText(
-          'Match approvals',
-          style: TextStyle(
+        title: BrioText(
+          tr('Event fight approvals', 'Aprobaciones de combates del evento'),
+          style: const TextStyle(
             color: AppColors.textPrimary,
             fontSize: 17,
             fontWeight: FontWeight.w800,
@@ -328,34 +472,318 @@ class _TrainerEventMatchApprovalsScreenState
       );
     }
 
-    if (_matches.isEmpty) {
-      return const _StateView(
-        icon: Icons.task_alt_rounded,
-        title: 'No pending approvals',
-        message:
-            'Organizer-created matches involving your boxers will appear here.',
-      );
-    }
+    final registrations = _visibleRegistrations;
+    final pendingRegistrations =
+        registrations.where((r) => r.canDecide).toList();
+    final decidedRegistrations =
+        registrations.where((r) => !r.canDecide).toList();
+    final matches = _visibleMatches;
+    final nothingAtAll = _registrations.isEmpty && _matches.isEmpty;
 
     return RefreshIndicator(
       color: AppColors.primary,
       onRefresh: () => _loadApprovals(showLoading: false),
-      child: ListView.separated(
+      child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(18, 10, 18, 32),
-        itemCount: _matches.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 14),
-        itemBuilder: (context, index) {
-          final match = _matches[index];
+        children: [
+          ApprovalFilterBar(
+            firstLabel: tr('Event', 'Evento'),
+            firstOptions: _eventOptions,
+            firstValue: _eventFilter,
+            onFirstChanged: (v) => setState(() => _eventFilter = v),
+            secondLabel: tr('Boxer', 'Boxeador'),
+            secondOptions: _boxerOptions,
+            secondValue: _boxerFilter,
+            onSecondChanged: (v) => setState(() => _boxerFilter = v),
+          ),
+          const SizedBox(height: 18),
+          if (nothingAtAll)
+            Padding(
+              padding: const EdgeInsets.only(top: 60),
+              child: Column(
+                children: [
+                  const Icon(
+                    Icons.task_alt_rounded,
+                    color: AppColors.primary,
+                    size: 48,
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    tr('No pending approvals', 'No hay aprobaciones pendientes'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    tr(
+                      'Event registrations and bouts of your boxers will appear here.',
+                      'Los registros a eventos y combates de tus boxeadores aparecerán aquí.',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            _SectionTitle(
+              tr('Registration requests', 'Solicitudes de registro'),
+              pendingRegistrations.length,
+            ),
+            if (pendingRegistrations.isEmpty)
+              _EmptyLine(
+                tr(
+                  'No registrations waiting for you.',
+                  'No hay registros esperando tu decisión.',
+                ),
+              ),
+            ...pendingRegistrations.map(
+              (r) => Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: _RegistrationApprovalCard(
+                  item: r,
+                  busy: _respondingIds.contains(r.registrationId),
+                  onApprove: () => _approveRegistration(r),
+                  onReject: () => _rejectRegistration(r),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _SectionTitle(tr('Bout approvals', 'Aprobación de combates'), matches.length),
+            if (matches.isEmpty)
+              _EmptyLine(
+                tr(
+                  'Organizer-created bouts involving your boxers will appear here.',
+                  'Los combates creados por el organizador con tus boxeadores aparecerán aquí.',
+                ),
+              ),
+            ...matches.map(
+              (match) => Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: _ApprovalCard(
+                  match: match,
+                  isResponding: _respondingIds.contains(match.eventMatchId),
+                  onApprove: () => _approve(match),
+                  onDecline: () => _decline(match),
+                  onRequestChanges: () => _requestChanges(match),
+                ),
+              ),
+            ),
+            if (decidedRegistrations.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _SectionTitle(tr('History', 'Historial'), decidedRegistrations.length),
+              ...decidedRegistrations.map(
+                (r) => Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: _RegistrationApprovalCard(
+                    item: r,
+                    busy: false,
+                    onApprove: null,
+                    onReject: null,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
 
-          return _ApprovalCard(
-            match: match,
-            isResponding: _respondingIds.contains(match.eventMatchId),
-            onApprove: () => _approve(match),
-            onDecline: () => _decline(match),
-            onRequestChanges: () => _requestChanges(match),
-          );
-        },
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.title, this.count);
+  final String title;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(
+        count > 0 ? '$title ($count)' : title,
+        style: const TextStyle(
+          color: AppColors.textPrimary,
+          fontSize: 14,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyLine extends StatelessWidget {
+  const _EmptyLine(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Text(
+        text,
+        style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5),
+      ),
+    );
+  }
+}
+
+/// BR-UAT-V6-004: one registration waiting for (or decided by) the trainer.
+class _RegistrationApprovalCard extends StatelessWidget {
+  const _RegistrationApprovalCard({
+    required this.item,
+    required this.busy,
+    required this.onApprove,
+    required this.onReject,
+  });
+
+  final TrainerRegistrationApproval item;
+  final bool busy;
+  final VoidCallback? onApprove;
+  final VoidCallback? onReject;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget info(IconData icon, String text) {
+      if (text.trim().isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 14, color: AppColors.textMuted),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                text,
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 11.5,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              ApprovalAvatar(
+                photoUrl: item.boxerPhotoUrl,
+                initials: item.boxerInitials,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.boxerName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (item.category.isNotEmpty)
+                      Text(
+                        item.category,
+                        style: const TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 11,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              ApprovalStatusChip(
+                label: registrationStatusLabel(item.status),
+                tone: toneForDecision(item.status),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            item.eventName,
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          info(Icons.sports_mma_outlined, item.eventTypeLabel),
+          info(Icons.calendar_today_outlined, item.dateTime),
+          info(Icons.place_outlined, item.location),
+          info(
+            Icons.business_outlined,
+            item.organizerName.isEmpty
+                ? ''
+                : tr('Organizer: ${item.organizerName}', 'Organizador: ${item.organizerName}'),
+          ),
+          info(
+            Icons.schedule_outlined,
+            item.submittedDate.isEmpty
+                ? ''
+                : tr('Submitted ${item.submittedDate}', 'Enviado ${item.submittedDate}'),
+          ),
+          info(Icons.chat_bubble_outline_rounded, item.message),
+          const SizedBox(height: 10),
+          const Divider(height: 1),
+          const SizedBox(height: 8),
+          DecisionRow(
+            label: tr('Promoter', 'Promotor'),
+            value: decisionLabel(item.promoterDecision),
+            tone: toneForDecision(item.promoterDecision),
+          ),
+          DecisionRow(
+            label: tr('Trainer (you)', 'Entrenador (tú)'),
+            value: decisionLabel(item.trainerDecision),
+            tone: toneForDecision(item.trainerDecision),
+          ),
+          if (item.rejectionReason.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                tr('Reason: ${item.rejectionReason}', 'Motivo: ${item.rejectionReason}'),
+                style: const TextStyle(
+                  color: Color(0xFFC62828),
+                  fontSize: 11.5,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          if (item.canDecide && onApprove != null) ...[
+            const SizedBox(height: 14),
+            ApproveRejectButtons(
+              busy: busy,
+              onApprove: onApprove,
+              onReject: onReject,
+            ),
+          ],
+        ],
       ),
     );
   }

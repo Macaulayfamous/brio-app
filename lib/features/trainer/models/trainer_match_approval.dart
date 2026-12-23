@@ -21,6 +21,11 @@ class TrainerMatchApproval {
     required this.currentTrainerApproval,
     required this.createdAt,
     required this.updatedAt,
+    this.canDecide = false,
+    this.myApprovals = const <TrainerApprovalDecision>[],
+    this.trainerApprovals = const <TrainerApprovalDecision>[],
+    this.opponentAcceptance = '',
+    this.rejectionReason = '',
   });
 
   final String matchRequestId;
@@ -54,8 +59,53 @@ class TrainerMatchApproval {
   final String createdAt;
   final String updatedAt;
 
-  bool get isPending {
-    return status.toUpperCase() == 'PENDING_TRAINER_APPROVAL';
+  // BR-UAT-V6-005
+  /// True while this trainer still has to decide.
+  final bool canDecide;
+
+  /// This trainer's records (two when they coach both boxers).
+  final List<TrainerApprovalDecision> myApprovals;
+
+  /// Every required trainer approval on the request.
+  final List<TrainerApprovalDecision> trainerApprovals;
+
+  /// PENDING / ACCEPTED / REJECTED for Boxer B.
+  final String opponentAcceptance;
+
+  final String rejectionReason;
+
+  bool get isPending => canDecide;
+
+  String get shortId {
+    final id = matchRequestId.replaceAll('-', '');
+    return id.length <= 8 ? id.toUpperCase() : id.substring(0, 8).toUpperCase();
+  }
+
+  /// Boxers this trainer reviews (their own affiliated boxers).
+  List<MatchApprovalBoxerSnapshot> get reviewedBoxers {
+    final ids = myApprovals.map((a) => a.boxerUserId).toSet();
+    return <MatchApprovalBoxerSnapshot>[challenger, defender]
+        .where((b) => ids.contains(b.userId))
+        .toList();
+  }
+
+  /// Opponent (Boxer B) decision, also for requests saved before V6.
+  String get opponentDecision {
+    if (opponentAcceptance.isNotEmpty) return opponentAcceptance;
+    switch (status) {
+      case 'PENDING':
+        return 'PENDING';
+      case 'DECLINED':
+        return 'REJECTED';
+      default:
+        return 'ACCEPTED';
+    }
+  }
+
+  String get sessionLabel {
+    return <String>[proposedDate, proposedTime]
+        .where((v) => v.trim().isNotEmpty)
+        .join(' · ');
   }
 
   String get formattedMatchType {
@@ -174,7 +224,59 @@ class TrainerMatchApproval {
       createdAt: _stringValue(json['createdAt']),
 
       updatedAt: _stringValue(json['updatedAt']),
+
+      canDecide: json.containsKey('canDecide')
+          ? json['canDecide'] == true
+          : _stringValue(json['status']).toUpperCase() ==
+                    'PENDING_TRAINER_APPROVAL' &&
+                TrainerApprovalDecision.fromJson(
+                  _mapValue(json['currentTrainerApproval']),
+                ).isPending,
+
+      myApprovals: _decisions(json['myApprovals']),
+
+      trainerApprovals: _decisions(json['trainerApprovals']),
+
+      opponentAcceptance: _stringValue(
+        json['opponentAcceptance'],
+      ).toUpperCase(),
+
+      rejectionReason: _stringValue(json['rejectionReason']),
     );
+  }
+}
+
+List<TrainerApprovalDecision> _decisions(dynamic value) {
+  if (value is! List) return const <TrainerApprovalDecision>[];
+  return value
+      .whereType<Map>()
+      .map(
+        (item) =>
+            TrainerApprovalDecision.fromJson(Map<String, dynamic>.from(item)),
+      )
+      .toList();
+}
+
+/// EN / ES overall status of a direct sparring request (V6-005).
+String directRequestStatusLabel(String status) {
+  switch (status.toUpperCase()) {
+    case 'PENDING':
+      return tr('Pending opponent acceptance', 'Pendiente de aceptación del oponente');
+    case 'PENDING_TRAINER_APPROVAL':
+      return tr('Pending trainer approval', 'Pendiente de aprobación del entrenador');
+    case 'MATCH_READY':
+    case 'CONFIRMED':
+      return tr('Confirmed', 'Confirmado');
+    case 'DECLINED':
+    case 'TRAINER_DECLINED':
+      return tr('Rejected', 'Rechazado');
+    case 'CANCELLED':
+    case 'WITHDRAWN':
+      return tr('Withdrawn', 'Retirado');
+    case 'TRAINER_CHANGES_REQUESTED':
+      return tr('Changes requested', 'Cambios solicitados');
+    default:
+      return status;
   }
 }
 
@@ -336,7 +438,10 @@ class TrainerApprovalDecision {
     required this.status,
     required this.respondedAt,
     required this.responseMessage,
+    this.rejectionReason = '',
   });
+
+  final String rejectionReason;
 
   final String trainerUserId;
   final String boxerUserId;
@@ -364,6 +469,8 @@ class TrainerApprovalDecision {
       respondedAt: _stringValue(json['respondedAt']),
 
       responseMessage: _stringValue(json['responseMessage']),
+
+      rejectionReason: _stringValue(json['rejectionReason']),
     );
   }
 }

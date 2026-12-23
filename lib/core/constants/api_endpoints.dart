@@ -57,6 +57,11 @@ class ApiEndpoints {
   static const pendingMatchApprovals = '$baseUrl/trainers/match-approvals';
   static const respondToMatchApproval =
       '$baseUrl/trainers/match-approvals/respond';
+  // BR-UAT-V6-004: trainer decisions on event registrations.
+  static const registrationApprovals =
+      '$baseUrl/trainers/registration-approvals';
+  static const respondToRegistrationApproval =
+      '$baseUrl/trainers/registration-approvals/respond';
   static const pendingEventMatchApprovals =
       '$baseUrl/trainers/event-match-approvals';
 

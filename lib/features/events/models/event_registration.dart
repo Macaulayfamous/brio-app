@@ -1,4 +1,5 @@
 import 'brio_event.dart';
+import '../../../core/localization/app_locale.dart';
 
 class EventRegistration {
   const EventRegistration({
@@ -28,7 +29,36 @@ class EventRegistration {
     this.eventMatchId,
     this.event,
     this.documentsStatus = 'NOT_REQUIRED',
+    this.promoterDecision = '',
+    this.trainerDecision = '',
+    this.promoterRejectionReason = '',
+    this.trainerRejectionReason = '',
   });
+
+  // BR-UAT-V6-004: independent promoter and trainer decisions.
+  final String promoterDecision;
+  final String trainerDecision;
+  final String promoterRejectionReason;
+  final String trainerRejectionReason;
+
+  /// Promoter decision, also for registrations saved before V6.
+  String get effectivePromoterDecision {
+    if (promoterDecision.isNotEmpty) return promoterDecision;
+    if (isApproved) return 'APPROVED';
+    if (isRejected) return 'REJECTED';
+    return 'PENDING';
+  }
+
+  /// Trainer decision, NOT_REQUIRED when the boxer has no confirmed trainer.
+  String get effectiveTrainerDecision {
+    if (!trainerApprovalRequired || trainerUserId.isEmpty) return 'NOT_REQUIRED';
+    if (trainerDecision.isNotEmpty) return trainerDecision;
+    return isApproved ? 'NOT_REQUIRED' : 'PENDING';
+  }
+
+  /// The promoter can still approve or reject.
+  bool get promoterCanDecide =>
+      isPending && effectivePromoterDecision == 'PENDING';
 
   /// EVT-UAT-002: NOT_REQUIRED, MISSING (upload needed before approval) or
   /// SUBMITTED.
@@ -68,8 +98,13 @@ class EventRegistration {
 
   final BrioEvent? event;
 
+  /// Any "still in review" status (V6-004 adds the trainer/promoter ones).
   bool get isPending {
-    return status.toUpperCase() == 'PENDING';
+    return const <String>{
+      'PENDING',
+      'PENDING_TRAINER_APPROVAL',
+      'PENDING_PROMOTER_APPROVAL',
+    }.contains(status.toUpperCase());
   }
 
   bool get isPendingPayment {
@@ -104,6 +139,20 @@ class EventRegistration {
   }
 
   String get statusLabel {
+    switch (status.toUpperCase()) {
+      case 'PENDING':
+        return tr('Pending review', 'Por revisar');
+      case 'PENDING_TRAINER_APPROVAL':
+        return tr('Pending trainer approval', 'Pendiente de aprobación del entrenador');
+      case 'PENDING_PROMOTER_APPROVAL':
+        return tr('Pending promoter approval', 'Pendiente de aprobación del promotor');
+      case 'APPROVED':
+        return tr('Approved', 'Aprobado');
+      case 'REJECTED':
+        return tr('Rejected', 'Rechazado');
+      case 'WITHDRAWN':
+        return tr('Withdrawn', 'Retirado');
+    }
     return _labelFromCode(status);
   }
 
@@ -138,6 +187,10 @@ class EventRegistration {
       paymentId: _nullableStringValue(json['paymentId']),
       paymentStatus: _nullableStringValue(json['paymentStatus'])?.toUpperCase(),
       isMinor: _boolValue(json['isMinor'], fallback: false),
+      promoterDecision: _stringValue(json['promoterDecision']).toUpperCase(),
+      trainerDecision: _stringValue(json['trainerDecision']).toUpperCase(),
+      promoterRejectionReason: _stringValue(json['promoterRejectionReason']),
+      trainerRejectionReason: _stringValue(json['trainerRejectionReason']),
       documentsStatus: _stringValue(
         json['documentsStatus'],
         fallback: 'NOT_REQUIRED',
