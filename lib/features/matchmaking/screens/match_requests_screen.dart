@@ -8,6 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../trainer/widgets/approval_widgets.dart';
 import 'match_request_detail_screen.dart';
 import '../../../core/widgets/app_snackbar.dart';
+import '../../../core/utils/brio_links.dart';
 
 class MatchRequestsScreen extends StatefulWidget {
   const MatchRequestsScreen({super.key});
@@ -425,7 +426,17 @@ class _MatchRequestCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _RequestAvatar(request: request),
+                  // BR-UAT-V9-001: photo and name open the other boxer's
+                  // profile; the rest of the card opens the request.
+                  Semantics(
+                    button: true,
+                    label: tr('View profile', 'Ver perfil'),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => openBrioUser(context, request.otherBoxer.userId),
+                      child: _RequestAvatar(request: request),
+                    ),
+                  ),
                   const SizedBox(width: 13),
                   Expanded(
                     child: Column(
@@ -434,14 +445,23 @@ class _MatchRequestCard extends StatelessWidget {
                         Row(
                           children: [
                             Expanded(
-                              child: BrioText(
-                                request.displayName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(6),
+                                  onTap: () => openBrioUser(context, request.otherBoxer.userId),
+                                  child: Text(
+                                    request.displayName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppColors.textPrimary,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      decoration: TextDecoration.underline,
+                                      decorationColor: AppColors.border,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -473,6 +493,11 @@ class _MatchRequestCard extends StatelessWidget {
                             ),
                           ),
                         ],
+                        SparringAffiliation(
+                          gym: request.otherBoxer.affiliatedGym,
+                          trainer: request.otherBoxer.affiliatedTrainer,
+                          topSpacing: 7,
+                        ),
                         if (request.location.isNotEmpty) ...[
                           const SizedBox(height: 7),
                           Row(
@@ -1087,11 +1112,17 @@ class _BoxerSnapshot {
     required this.losses,
     required this.draws,
     required this.kos,
+    this.affiliatedGym = '',
+    this.affiliatedTrainer = '',
   });
 
   final String userId;
   final String fullName;
   final String ringName;
+
+  /// BR-UAT-V9-002: confirmed Gym / Trainer from the server ('' if none).
+  final String affiliatedGym;
+  final String affiliatedTrainer;
 
   final int age;
   final String ageDivision;
@@ -1177,11 +1208,15 @@ class _BoxerSnapshot {
       losses: losses,
       draws: draws,
       kos: kos,
+      affiliatedGym: affiliatedGym,
+      affiliatedTrainer: affiliatedTrainer,
     );
   }
 
   factory _BoxerSnapshot.fromJson(Map<String, dynamic> json) {
     final record = _mapValue(json['record']);
+    final affiliation = _mapValue(json['affiliation']);
+    final confirmed = affiliation['confirmed'] == true;
 
     return _BoxerSnapshot(
       userId: _stringValue(json['userId']),
@@ -1202,6 +1237,8 @@ class _BoxerSnapshot {
       losses: _intValue(record['losses']),
       draws: _intValue(record['draws']),
       kos: _intValue(record['kos']),
+      affiliatedGym: confirmed ? _stringValue(affiliation['gymName']) : '',
+      affiliatedTrainer: confirmed ? _stringValue(affiliation['trainerName']) : '',
     );
   }
 }

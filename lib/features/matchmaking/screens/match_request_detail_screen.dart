@@ -10,6 +10,7 @@ import '../../trainer/models/trainer_registration_approval.dart'
     show decisionLabel;
 import '../../trainer/widgets/approval_widgets.dart';
 import '../../../core/widgets/app_snackbar.dart';
+import '../../../core/utils/brio_links.dart';
 
 class MatchRequestDetailData {
   const MatchRequestDetailData({
@@ -149,11 +150,17 @@ class MatchRequestBoxerData {
     required this.losses,
     required this.draws,
     required this.kos,
+    this.affiliatedGym = '',
+    this.affiliatedTrainer = '',
   });
 
   final String userId;
   final String fullName;
   final String ringName;
+
+  /// BR-UAT-V9-002: this boxer's own confirmed Gym / Trainer ('' if none).
+  final String affiliatedGym;
+  final String affiliatedTrainer;
 
   final int age;
   final String ageDivision;
@@ -795,49 +802,74 @@ class _BoxerSide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // BR-UAT-V9-001: photo and name open this boxer's own profile (by ID).
+    void open() => openBrioUser(context, boxer.userId);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _BoxerAvatar(boxer: boxer, size: 62),
+        Semantics(
+          button: true,
+          label: tr('View profile', 'Ver perfil'),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: open,
+            child: _BoxerAvatar(boxer: boxer, size: 62),
+          ),
+        ),
         const SizedBox(width: 13),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              BrioText(
-                boxer.displayName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
+              InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: open,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      boxer.displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (boxer.fullName.isNotEmpty &&
+                        boxer.fullName != boxer.displayName) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        boxer.fullName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 3),
+                    const SparringProfileLink(),
+                  ],
                 ),
               ),
-              if (boxer.fullName.isNotEmpty &&
-                  boxer.fullName != boxer.displayName) ...[
-                const SizedBox(height: 3),
+              SparringAffiliation(
+                gym: boxer.affiliatedGym,
+                trainer: boxer.affiliatedTrainer,
+                topSpacing: 6,
+              ),
+              if (boxer.boxingLevel.isNotEmpty) ...[
+                const SizedBox(height: 6),
                 BrioText(
-                  boxer.fullName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  boxer.boxingLevel,
                   style: const TextStyle(
                     color: AppColors.textSecondary,
-                    fontSize: 11.5,
+                    fontSize: 11,
                   ),
                 ),
               ],
-              const SizedBox(height: 6),
-              BrioText(
-                <String>[
-                  boxer.gym,
-                  boxer.boxingLevel,
-                ].where((value) => value.isNotEmpty).join(' • '),
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 11,
-                ),
-              ),
               const SizedBox(height: 10),
               Row(
                 children: [
@@ -868,6 +900,89 @@ class _BoxerSide extends StatelessWidget {
               color: darkLabel ? AppColors.white : AppColors.goldDark,
               fontSize: 9.5,
               fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// "View profile ›" under a boxer's name (BR-UAT-V9-001).
+class SparringProfileLink extends StatelessWidget {
+  const SparringProfileLink({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          tr('View profile', 'Ver perfil'),
+          style: const TextStyle(
+            color: AppColors.primary,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(width: 2),
+        const Icon(Icons.chevron_right_rounded, size: 15, color: AppColors.primary),
+      ],
+    );
+  }
+}
+
+/// BR-UAT-V9-002: the boxer's confirmed Gym and / or Trainer. Shows only
+/// the rows that exist; with neither, nothing at all (no placeholder).
+class SparringAffiliation extends StatelessWidget {
+  const SparringAffiliation({
+    super.key,
+    required this.gym,
+    required this.trainer,
+    this.topSpacing = 0,
+  });
+
+  final String gym;
+  final String trainer;
+  final double topSpacing;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasGym = gym.trim().isNotEmpty;
+    final hasTrainer = trainer.trim().isNotEmpty;
+    if (!hasGym && !hasTrainer) return const SizedBox.shrink();
+    return Padding(
+      padding: EdgeInsets.only(top: topSpacing),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (hasGym) _row(Icons.fitness_center_rounded, '${tr('Gym', 'Gimnasio')}: ${gym.trim()}'),
+          if (hasGym && hasTrainer) const SizedBox(height: 3),
+          if (hasTrainer) _row(Icons.sports_rounded, '${tr('Trainer', 'Entrenador')}: ${trainer.trim()}'),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(IconData icon, String text) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(icon, size: 13, color: AppColors.textSecondary),
+        ),
+        const SizedBox(width: 5),
+        Expanded(
+          child: Text(
+            text,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 10.8,
+              height: 1.3,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),

@@ -238,12 +238,16 @@ class EventOrganizerSnapshot {
     required this.displayName,
     required this.profilePhotoUrl,
     required this.verificationStatus,
+    this.role = '',
   });
 
   final String userId;
   final String displayName;
   final String profilePhotoUrl;
   final String verificationStatus;
+
+  /// BR-UAT-V9-003: ORGANIZER, TRAINER or BOXER (which profile to open).
+  final String role;
 
   bool get isVerified {
     return verificationStatus.toUpperCase() == 'VERIFIED';
@@ -258,6 +262,7 @@ class EventOrganizerSnapshot {
         json['verificationStatus'],
         fallback: 'UNVERIFIED',
       ).toUpperCase(),
+      role: _stringValue(json['role']).toUpperCase(),
     );
   }
 
@@ -267,6 +272,7 @@ class EventOrganizerSnapshot {
       'displayName': displayName,
       'profilePhotoUrl': profilePhotoUrl,
       'verificationStatus': verificationStatus,
+      if (role.isNotEmpty) 'role': role,
     };
   }
 }

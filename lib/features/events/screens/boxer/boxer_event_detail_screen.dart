@@ -17,6 +17,8 @@ import '../../../event_documents/screens/event_documents_screen.dart';
 import '../../../event_compliance/screens/guardian_compliance_screen.dart';
 import '../../../boxer/services/boxer_service.dart';
 import '../../../../core/widgets/app_snackbar.dart';
+import '../../services/event_service.dart';
+import '../../../../core/utils/brio_links.dart';
 
 class BoxerEventDetailScreen extends StatefulWidget {
   const BoxerEventDetailScreen({required this.event, super.key});
@@ -33,6 +35,10 @@ class _BoxerEventDetailScreenState extends State<BoxerEventDetailScreen> {
 
   EventRegistration? _registration;
   bool _isLoadingRegistration = true;
+
+  /// BR-UAT-V9-003: organizer refreshed quietly from the server (current
+  /// photo / logo); the snapshot from the list shows until it arrives.
+  EventOrganizerSnapshot? _organizer;
   bool _isSubmitting = false;
   String? _registrationError;
 
@@ -42,6 +48,20 @@ class _BoxerEventDetailScreenState extends State<BoxerEventDetailScreen> {
     _registrationService = EventRegistrationService();
     _paymentService = PaymentService();
     _loadRegistration();
+    _refreshOrganizer();
+  }
+
+  Future<void> _refreshOrganizer() async {
+    final service = EventService();
+    try {
+      final fresh = await service.getEvent(widget.event.eventId);
+      if (!mounted) return;
+      setState(() => _organizer = fresh.organizer);
+    } catch (_) {
+      // Keep the snapshot; nothing else on the screen depends on this.
+    } finally {
+      service.dispose();
+    }
   }
 
   @override
@@ -644,7 +664,10 @@ class _BoxerEventDetailScreenState extends State<BoxerEventDetailScreen> {
                 ),
               ],
               const SizedBox(height: 20),
-              _OrganizerCard(organizer: widget.event.organizer),
+              _OrganizerCard(
+                organizer: _organizer ?? widget.event.organizer,
+                organizerUserId: widget.event.organizerUserId,
+              ),
             ],
           ),
         ),
@@ -1083,49 +1106,108 @@ class _DivisionCard extends StatelessWidget {
 }
 
 class _OrganizerCard extends StatelessWidget {
-  const _OrganizerCard({required this.organizer});
+  const _OrganizerCard({required this.organizer, required this.organizerUserId});
 
   final EventOrganizerSnapshot organizer;
+  final String organizerUserId;
+
+  /// The event's organizer (never the viewer); opens whichever profile
+  /// type they have: promoter, gym / trainer or boxer.
+  String get _profileId =>
+      organizerUserId.trim().isNotEmpty ? organizerUserId.trim() : organizer.userId.trim();
 
   @override
   Widget build(BuildContext context) {
+    final photo = organizer.profilePhotoUrl.trim();
+    final usable = photo.startsWith('http');
+    final fallback = CircleAvatar(
+      radius: 23,
+      backgroundColor: AppColors.primarySoft,
+      child: Icon(
+        organizer.role == 'TRAINER' ? Icons.fitness_center_rounded : Icons.business_outlined,
+        color: AppColors.goldDark,
+      ),
+    );
+    void open() => openBrioUser(context, _profileId);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: _cardDecoration,
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 23,
-            backgroundColor: AppColors.primarySoft,
-            backgroundImage: organizer.profilePhotoUrl.trim().isNotEmpty
-                ? NetworkImage(organizer.profilePhotoUrl)
-                : null,
-            child: organizer.profilePhotoUrl.trim().isEmpty
-                ? const Icon(Icons.business_outlined, color: AppColors.goldDark)
-                : null,
+          // BR-UAT-V9-003: current photo / logo, tappable like the name.
+          Semantics(
+            button: true,
+            label: tr('View profile', 'Ver perfil'),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: open,
+              child: usable
+                  ? ClipOval(
+                      child: SizedBox(
+                        width: 46,
+                        height: 46,
+                        child: Image.network(
+                          photo,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => fallback,
+                          loadingBuilder: (_, child, progress) =>
+                              progress == null ? child : fallback,
+                        ),
+                      ),
+                    )
+                  : fallback,
+            ),
           ),
           const SizedBox(width: 11),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                BrioText(
-                  tr('Organized by', 'Organizado por'),
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 9,
-                  ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(6),
+              onTap: open,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    BrioText(
+                      tr('Organized by', 'Organizado por'),
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 9,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      organizer.displayName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          tr('View profile', 'Ver perfil'),
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 14,
+                          color: AppColors.primary,
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 3),
-                BrioText(
-                  organizer.displayName,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
           if (organizer.isVerified)
