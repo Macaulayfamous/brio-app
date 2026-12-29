@@ -11,6 +11,7 @@ import '../../../core/localization/app_locale.dart';
 import '../../safety/models/safety_report.dart';
 import '../../safety/screens/report_content_sheet.dart';
 import '../../safety/services/safety_service.dart';
+import '../../../core/widgets/app_snackbar.dart';
 
 class DirectChatScreen extends StatefulWidget {
   const DirectChatScreen({
@@ -382,9 +383,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     } catch (error) {
       if (!mounted) return;
       if (_controller.text.isEmpty) _controller.text = text;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: BrioText(error.toString())));
+      AppSnackbar.error(context, message: error.toString());
     } finally {
       if (mounted) setState(() => _sending = false);
     }

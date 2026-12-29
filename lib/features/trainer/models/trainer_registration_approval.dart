@@ -30,7 +30,18 @@ class TrainerRegistrationApproval {
     required this.startTime,
     required this.location,
     required this.organizerName,
+    this.organizerUserId = '',
+    this.documentsStatus = 'NOT_REQUIRED',
+    this.documentsReviewStatus,
+    this.paymentStatus,
   });
+
+  // BR-UAT-V7-002: links to the organizer profile.
+  final String organizerUserId;
+  // BR-UAT-V7-005: documentation and payment, next to the decisions.
+  final String documentsStatus;
+  final String? documentsReviewStatus;
+  final String? paymentStatus;
 
   final String registrationId;
   final String eventId;
@@ -138,6 +149,16 @@ class TrainerRegistrationApproval {
       startTime: _text(event['startTime']),
       location: location,
       organizerName: _text(event['organizerName']),
+      organizerUserId: _text(event['organizerUserId']),
+      documentsStatus: _text(json['documentsStatus']).isEmpty
+          ? 'NOT_REQUIRED'
+          : _text(json['documentsStatus']).toUpperCase(),
+      documentsReviewStatus: _text(json['documentsReviewStatus']).isEmpty
+          ? null
+          : _text(json['documentsReviewStatus']).toUpperCase(),
+      paymentStatus: _text(json['paymentStatus']).isEmpty
+          ? null
+          : _text(json['paymentStatus']).toUpperCase(),
     );
   }
 }

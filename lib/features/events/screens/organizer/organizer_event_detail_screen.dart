@@ -15,6 +15,7 @@ import '../../../payments/screens/event_payments_screen.dart';
 import '../../../event_documents/screens/event_documents_screen.dart';
 import '../../../event_documents/screens/safety_documents_screen.dart' show RetentionPolicyNote;
 import '../create_event/create_event_screen.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 
 class OrganizerEventDetailScreen extends StatefulWidget {
   const OrganizerEventDetailScreen({required this.initialEvent, super.key});
@@ -181,9 +182,7 @@ class _OrganizerEventDetailScreenState
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   Future<bool> _confirmAction({

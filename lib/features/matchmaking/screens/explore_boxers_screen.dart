@@ -664,9 +664,7 @@ class _ExploreBoxersScreenState extends State<ExploreBoxersScreen>
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   @override

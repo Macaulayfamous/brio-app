@@ -7,6 +7,7 @@ import '../../../core/services/session_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../trainer/widgets/approval_widgets.dart';
 import 'match_request_detail_screen.dart';
+import '../../../core/widgets/app_snackbar.dart';
 
 class MatchRequestsScreen extends StatefulWidget {
   const MatchRequestsScreen({super.key});
@@ -263,9 +264,7 @@ class _MatchRequestsScreenState extends State<MatchRequestsScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   @override

@@ -8,6 +8,7 @@ import '../../models/corner_view.dart';
 import '../../models/event_match.dart';
 import '../../services/event_match_service.dart';
 import 'event_match_result_screen.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 
 class EventFightCardScreen extends StatefulWidget {
   const EventFightCardScreen({required this.event, super.key});
@@ -145,9 +146,7 @@ class _EventFightCardScreenState extends State<EventFightCardScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   void _replaceMatch(EventMatch updated) {
@@ -302,15 +301,7 @@ class _EventFightCardScreenState extends State<EventFightCardScreen> {
                 FilledButton(
                   onPressed: () {
                     if (selectedFightOrder < 1) {
-                      ScaffoldMessenger.of(dialogContext)
-                        ..hideCurrentSnackBar()
-                        ..showSnackBar(
-                          const SnackBar(
-                            content: BrioText(
-                              'Fight order must be a positive number.',
-                            ),
-                          ),
-                        );
+                      AppSnackbar.error(dialogContext, message: 'Fight order must be a positive number.');
 
                       return;
                     }

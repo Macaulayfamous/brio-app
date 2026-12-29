@@ -6,14 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:brio/core/localization/app_locale.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../trainer/models/trainer_registration_approval.dart'
-    show decisionLabel;
 import '../../../trainer/widgets/approval_widgets.dart';
 import '../../../../core/utils/measurement.dart';
 import '../../models/event_registration.dart';
 import '../../services/event_registration_service.dart';
 import '../../../event_documents/screens/event_documents_screen.dart';
 import '../../../event_compliance/screens/guardian_compliance_screen.dart';
+import '../../../../core/widgets/app_snackbar.dart';
+import '../../../../core/utils/brio_links.dart';
 
 class EventRegistrationsScreen extends StatefulWidget {
   const EventRegistrationsScreen({
@@ -144,15 +144,14 @@ class _EventRegistrationsScreenState extends State<EventRegistrationsScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   void _replaceRegistration(EventRegistration updated) {
     final nextRegistrations = _registrations.map((registration) {
       if (registration.registrationId == updated.registrationId) {
-        return updated;
+        // V8-002: keep the signed photo and affiliation from the list.
+        return updated.keepingCardDetailsFrom(registration);
       }
 
       return registration;
@@ -718,22 +717,6 @@ class _RegistrationCard extends StatelessWidget {
   final VoidCallback onDocuments;
   final VoidCallback onGuardian;
 
-  Color get _statusColor {
-    if (registration.isApproved) {
-      return Colors.green;
-    }
-
-    if (registration.isRejected) {
-      return Colors.red;
-    }
-
-    if (registration.isWithdrawn) {
-      return AppColors.textSecondary;
-    }
-
-    return Colors.orange;
-  }
-
   String get _weight {
     if (registration.division.weightClass.trim().isNotEmpty) {
       return registration.division.weightClass;
@@ -752,7 +735,28 @@ class _RegistrationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final boxer = registration.boxer;
-    final statusColor = _statusColor;
+    final documentation = documentationState(
+      reviewStatus: registration.documentsReviewStatus,
+      documentsStatus: registration.documentsStatus,
+    );
+    final payment = paymentState(
+      paymentStatus: registration.paymentStatus,
+      registrationStatus: registration.status,
+    );
+    // V7-005: overall result from the decisions, documents and payment.
+    final overall = overallRegistrationLabel(
+      status: registration.status,
+      promoter: registration.effectivePromoterDecision,
+      trainer: registration.effectiveTrainerDecision,
+      documentation: documentation,
+      payment: payment,
+    );
+    final statusColor = switch (overallRegistrationTone(overall)) {
+      ApprovalTone.success => Colors.green,
+      ApprovalTone.danger => Colors.red,
+      ApprovalTone.muted => AppColors.textSecondary,
+      ApprovalTone.waiting => Colors.orange,
+    };
 
     return Container(
       padding: const EdgeInsets.all(15),
@@ -764,10 +768,20 @@ class _RegistrationCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // BR-UAT-V8-002: photo and name open the boxer's full profile
+          // (by user ID); confirmed Gym / Trainer shown under the name.
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _BoxerAvatar(boxer: boxer),
+              Semantics(
+                button: true,
+                label: tr('View profile', 'Ver perfil'),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => openBrioUser(context, registration.boxerUserId),
+                  child: _BoxerAvatar(boxer: boxer),
+                ),
+              ),
 
               const SizedBox(width: 12),
 
@@ -775,54 +789,91 @@ class _RegistrationCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    BrioText(
-                      boxer.displayName,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
+                    InkWell(
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: () => openBrioUser(context, registration.boxerUserId),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              boxer.displayName,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                height: 1.25,
+                              ),
+                            ),
+                            if (boxer.fullName.trim().isNotEmpty &&
+                                boxer.fullName != boxer.displayName)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  boxer.fullName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 10.5,
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 4),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  tr('View profile', 'Ver perfil'),
+                                  style: const TextStyle(
+                                    color: AppColors.primary,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                const Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 15,
+                                  color: AppColors.primary,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-
-                    if (boxer.fullName.trim().isNotEmpty &&
-                        boxer.fullName != boxer.displayName)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 3),
-                        child: BrioText(
-                          boxer.fullName,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 10.5,
-                          ),
-                        ),
-                      ),
-
-                    if (boxer.gym.trim().isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: BrioText(
-                          boxer.gym,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ),
+                    const SizedBox(height: 6),
+                    _AffiliationLines(affiliation: registration.affiliation),
                   ],
                 ),
               ),
+            ],
+          ),
 
+          // V7-001: the status has its own row under the name, wraps
+          // normally and can grow, so the name is never squeezed.
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(18),
                 ),
-                child: BrioText(
-                  registration.statusLabel,
+                child: Text(
+                  overall,
+                  softWrap: true,
                   style: TextStyle(
                     color: statusColor,
-                    fontSize: 9.5,
+                    fontSize: 10.5,
+                    height: 1.25,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -937,14 +988,16 @@ class _RegistrationCard extends StatelessWidget {
 
           const SizedBox(height: 14),
 
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: onDocuments,
-              icon: const Icon(Icons.folder_copy_outlined, size: 17),
-              label: const BrioOneLine('Review registration documents'),
+          // V8-001: a withdrawn / rejected registration has no documents.
+          if (!registration.isWithdrawn && !registration.isRejected)
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: onDocuments,
+                icon: const Icon(Icons.folder_copy_outlined, size: 17),
+                label: const BrioOneLine('Review registration documents'),
+              ),
             ),
-          ),
 
           if (registration.isMinor) ...<Widget>[
             const SizedBox(height: 10),
@@ -970,15 +1023,13 @@ class _RegistrationCard extends StatelessWidget {
           const SizedBox(height: 12),
 
           // BR-UAT-V6-004: promoter and trainer decide independently.
-          DecisionRow(
-            label: tr('Promoter (you)', 'Promotor (tú)'),
-            value: decisionLabel(registration.effectivePromoterDecision),
-            tone: toneForDecision(registration.effectivePromoterDecision),
-          ),
-          DecisionRow(
-            label: tr('Trainer', 'Entrenador'),
-            value: decisionLabel(registration.effectiveTrainerDecision),
-            tone: toneForDecision(registration.effectiveTrainerDecision),
+          RegistrationProgressRows(
+            promoterLabel: tr('Promoter (you)', 'Promotor (tú)'),
+            promoter: registration.effectivePromoterDecision,
+            trainerLabel: tr('Trainer', 'Entrenador'),
+            trainer: registration.effectiveTrainerDecision,
+            documentation: documentation,
+            payment: payment,
           ),
           if (registration.isRejected &&
               registration.rejectionReason.trim().isNotEmpty)
@@ -999,8 +1050,10 @@ class _RegistrationCard extends StatelessWidget {
 
           const SizedBox(height: 12),
 
-          if (registration.documentsStatus != 'NOT_REQUIRED' ||
-              registration.recordUploadUrl.trim().isNotEmpty) ...[
+          if (!registration.isWithdrawn &&
+              !registration.isRejected &&
+              (registration.documentsStatus != 'NOT_REQUIRED' ||
+                  registration.recordUploadUrl.trim().isNotEmpty)) ...[
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
@@ -1052,6 +1105,51 @@ class _RegistrationCard extends StatelessWidget {
   }
 }
 
+/// BR-UAT-V8-002: confirmed Gym and / or Trainer, or "No affiliation".
+class _AffiliationLines extends StatelessWidget {
+  const _AffiliationLines({required this.affiliation});
+
+  final RegistrationAffiliation? affiliation;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = affiliation;
+    if (a == null || a.isEmpty) {
+      return _line(Icons.link_off_rounded, tr('No affiliation', 'Sin afiliación'), muted: true);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (a.hasGym) _line(Icons.fitness_center_rounded, '${tr('Gym', 'Gimnasio')}: ${a.gymName}'),
+        if (a.hasGym && a.hasTrainer) const SizedBox(height: 3),
+        if (a.hasTrainer) _line(Icons.sports_rounded, '${tr('Trainer', 'Entrenador')}: ${a.trainerName}'),
+      ],
+    );
+  }
+
+  Widget _line(IconData icon, String value, {bool muted = false}) {
+    final color = muted ? AppColors.textMuted : AppColors.textSecondary;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(icon, size: 13, color: color),
+        ),
+        const SizedBox(width: 5),
+        Expanded(
+          child: Text(
+            value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: color, fontSize: 10.5, height: 1.3, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _BoxerAvatar extends StatelessWidget {
   const _BoxerAvatar({required this.boxer});
 
@@ -1062,15 +1160,25 @@ class _BoxerAvatar extends StatelessWidget {
     final photo = boxer.profilePhotoUrl.trim();
 
     if (photo.isNotEmpty) {
-      return CircleAvatar(
-        radius: 27,
-        backgroundColor: AppColors.background,
-        backgroundImage: NetworkImage(photo),
-        onBackgroundImageError: (_, __) {},
-        child: null,
+      // V8-002: a photo that fails to load shows the standard placeholder.
+      return ClipOval(
+        child: SizedBox(
+          width: 54,
+          height: 54,
+          child: Image.network(
+            photo,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => _placeholder(),
+            loadingBuilder: (_, child, progress) => progress == null ? child : _placeholder(),
+          ),
+        ),
       );
     }
 
+    return _placeholder();
+  }
+
+  Widget _placeholder() {
     return CircleAvatar(
       radius: 27,
       backgroundColor: AppColors.primary,

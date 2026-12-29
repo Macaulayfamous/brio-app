@@ -9,6 +9,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../trainer/models/trainer_registration_approval.dart'
     show decisionLabel;
 import '../../trainer/widgets/approval_widgets.dart';
+import '../../../core/widgets/app_snackbar.dart';
 
 class MatchRequestDetailData {
   const MatchRequestDetailData({
@@ -85,6 +86,28 @@ class MatchRequestDetailData {
 
   MatchRequestBoxerData get otherBoxer {
     return isReceived ? challenger : defender;
+  }
+
+  /// BR-UAT-V8-003: a confirmed session whose date has passed (or that has
+  /// no date) counts as completed.
+  bool get isCompleted {
+    final s = status.toUpperCase();
+    if (s == 'COMPLETED') return true;
+    if (s != 'MATCH_READY') return false;
+    final date = DateTime.tryParse(proposedDate.trim());
+    if (date == null) return proposedDate.trim().isEmpty;
+    final today = DateUtils.dateOnly(DateTime.now());
+    return DateUtils.dateOnly(date).isBefore(today);
+  }
+
+  /// BR-UAT-V8-003: who may send a new request from this record.
+  /// Rejected / withdrawn: the boxer who sent it. Completed: either boxer.
+  bool get canSendNewRequest {
+    final s = status.toUpperCase();
+    if (s == 'DECLINED' || s == 'TRAINER_DECLINED' || s == 'CANCELLED') {
+      return !isReceived;
+    }
+    return isCompleted;
   }
 }
 
@@ -234,9 +257,11 @@ class _MatchRequestDetailScreenState extends State<MatchRequestDetailScreen> {
     return 'ACCEPTED';
   }
 
-  /// BR-UAT-V6-005: after a rejection Boxer A can send a fresh request to
-  /// the same opponent. It gets a new ID and new approvals.
+  /// BR-UAT-V6-005 / V8-003: after a rejection, a withdrawal or a completed
+  /// session a fresh request can go to the same opponent. It gets a new ID,
+  /// new acceptance and new trainer approvals; this record never changes.
   Future<void> _sendNewRequest() async {
+    if (_isUpdating) return;
     final proposal = await Navigator.of(context).push<Map<String, dynamic>>(
       MaterialPageRoute(
         builder: (_) => _ReviseMatchProposalScreen(
@@ -253,27 +278,17 @@ class _MatchRequestDetailScreenState extends State<MatchRequestDetailScreen> {
         ApiEndpoints.matchRequests,
         accessToken: token,
         body: <String, dynamic>{
-          'opponentUserId': widget.request.defender.userId,
+          'opponentUserId': widget.request.otherBoxer.userId,
           ...proposal,
           'previousMatchRequestId': widget.request.matchRequestId,
         },
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: BrioText(
-              tr('New request sent.', 'Nueva solicitud enviada.'),
-            ),
-          ),
-        );
+      AppSnackbar.success(context, message: tr('New request sent.', 'Nueva solicitud enviada.'));
       Navigator.of(context).maybePop();
     } on ApiException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: BrioText(error.message)));
+      AppSnackbar.error(context, message: error.message);
     } finally {
       if (mounted) setState(() => _isUpdating = false);
     }
@@ -353,37 +368,21 @@ class _MatchRequestDetailScreenState extends State<MatchRequestDetailScreen> {
         _opponentAcceptance = accept ? 'ACCEPTED' : 'REJECTED';
       });
 
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: BrioText(
-              accept
+      AppSnackbar.auto(context, message: accept
                   ? tr('Match request accepted.', 'Solicitud aceptada.')
-                  : tr('Match request rejected.', 'Solicitud rechazada.'),
-            ),
-          ),
-        );
+                  : tr('Match request rejected.', 'Solicitud rechazada.'));
     } on ApiException catch (error) {
       if (!mounted) {
         return;
       }
 
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: BrioText(error.message)));
+      AppSnackbar.error(context, message: error.message);
     } catch (_) {
       if (!mounted) {
         return;
       }
 
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: BrioText('The match request could not be updated.'),
-          ),
-        );
+      AppSnackbar.error(context, message: 'The match request could not be updated.');
     } finally {
       if (mounted) {
         setState(() {
@@ -507,9 +506,7 @@ class _MatchRequestDetailScreenState extends State<MatchRequestDetailScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   @override
@@ -716,6 +713,10 @@ class _MatchRequestDetailScreenState extends State<MatchRequestDetailScreen> {
               isUpdating: _isUpdating,
               status: _status,
               isSent: !widget.request.isReceived,
+              canSendNew: _status == widget.request.status.toUpperCase() &&
+                  widget.request.canSendNewRequest,
+              completed: _status == widget.request.status.toUpperCase() &&
+                  widget.request.isCompleted,
               onAccept: () {
                 _respond(accept: true);
               },
@@ -1351,9 +1352,13 @@ class _BottomActions extends StatelessWidget {
     required this.onCancel,
     required this.onRevise,
     required this.onSendNew,
+    this.canSendNew = false,
+    this.completed = false,
   });
 
   final VoidCallback onSendNew;
+  final bool canSendNew;
+  final bool completed;
 
   final bool canRespond;
   final bool isUpdating;
@@ -1428,7 +1433,9 @@ class _BottomActions extends StatelessWidget {
                 ),
               ),
               child: BrioText(
-                _statusDescription(status),
+                completed
+                    ? tr('Completed', 'Completado')
+                    : _statusDescription(status),
                 style: TextStyle(
                   color: status == 'MATCH_READY'
                       ? AppColors.success
@@ -1450,8 +1457,7 @@ class _BottomActions extends StatelessWidget {
               ),
             ),
           ],
-          if (isSent &&
-              (status == 'DECLINED' || status == 'TRAINER_DECLINED')) ...[
+          if (canSendNew) ...[
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
@@ -1460,7 +1466,9 @@ class _BottomActions extends StatelessWidget {
                 onPressed: isUpdating ? null : onSendNew,
                 icon: const Icon(Icons.send_rounded),
                 label: BrioOneLine(
-                  tr('Send new request', 'Enviar nueva solicitud'),
+                  status == 'DECLINED' || status == 'TRAINER_DECLINED'
+                      ? tr('Resubmit request', 'Volver a solicitar')
+                      : tr('New sparring request', 'Nueva solicitud de sparring'),
                 ),
               ),
             ),
@@ -1525,9 +1533,11 @@ class _ReviseMatchProposalScreenState
     _matchType = allowedTypes.contains(requestedType)
         ? requestedType
         : 'SPARRING';
+    // V8-003: a new request picks a new date and time (same pickers and
+    // rules as a first request); a revision keeps the current ones.
     _controllers = [
-      TextEditingController(text: widget.request.proposedDate),
-      TextEditingController(text: widget.request.proposedTime),
+      TextEditingController(text: widget.newRequest ? '' : widget.request.proposedDate),
+      TextEditingController(text: widget.newRequest ? '' : widget.request.proposedTime),
       TextEditingController(text: widget.request.proposedVenue),
       TextEditingController(text: widget.request.city),
       TextEditingController(text: widget.request.state),
@@ -1554,6 +1564,49 @@ class _ReviseMatchProposalScreenState
 
   String? _required(String? value) {
     return value == null || value.trim().isEmpty ? 'Required' : null;
+  }
+
+  /// Same rule as a first request: a real date, today or later.
+  String? _futureDate(String? value) {
+    final missing = _required(value);
+    if (missing != null) return missing;
+    final date = DateTime.tryParse(value!.trim());
+    if (date == null) return tr('Use YYYY-MM-DD', 'Usa AAAA-MM-DD');
+    final today = DateUtils.dateOnly(DateTime.now());
+    if (DateUtils.dateOnly(date).isBefore(today)) {
+      return tr('Choose today or a later date', 'Elige hoy o una fecha posterior');
+    }
+    return null;
+  }
+
+  Future<void> _chooseDate() async {
+    final now = DateTime.now();
+    final current = DateTime.tryParse(_date.text.trim());
+    final first = DateTime(now.year, now.month, now.day);
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: current != null && !current.isBefore(first) ? current : now.add(const Duration(days: 1)),
+      firstDate: first,
+      lastDate: DateTime(now.year + 3),
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      _date.text = '${selected.year.toString().padLeft(4, '0')}-'
+          '${selected.month.toString().padLeft(2, '0')}-'
+          '${selected.day.toString().padLeft(2, '0')}';
+    });
+  }
+
+  Future<void> _chooseTime() async {
+    final selected = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 18, minute: 0),
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      _time.text = '${selected.hour.toString().padLeft(2, '0')}:'
+          '${selected.minute.toString().padLeft(2, '0')}';
+    });
   }
 
   String? _integer(String? value, int minimum, int maximum) {
@@ -1632,10 +1685,13 @@ class _ReviseMatchProposalScreenState
                 Expanded(
                   child: TextFormField(
                     controller: _date,
-                    validator: _required,
+                    readOnly: true,
+                    onTap: _chooseDate,
+                    validator: _futureDate,
                     decoration: InputDecoration(
                       labelText: translateUi('Date'),
                       hintText: translateUi('YYYY-MM-DD'),
+                      prefixIcon: const Icon(Icons.calendar_today_outlined),
                     ),
                   ),
                 ),
@@ -1643,10 +1699,13 @@ class _ReviseMatchProposalScreenState
                 Expanded(
                   child: TextFormField(
                     controller: _time,
+                    readOnly: true,
+                    onTap: _chooseTime,
                     validator: _required,
                     decoration: InputDecoration(
                       labelText: translateUi('Time'),
                       hintText: translateUi('HH:mm'),
+                      prefixIcon: const Icon(Icons.schedule_outlined),
                     ),
                   ),
                 ),

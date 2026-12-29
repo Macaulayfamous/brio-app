@@ -29,11 +29,58 @@ class EventRegistration {
     this.eventMatchId,
     this.event,
     this.documentsStatus = 'NOT_REQUIRED',
+    this.documentsReviewStatus,
     this.promoterDecision = '',
     this.trainerDecision = '',
     this.promoterRejectionReason = '',
     this.trainerRejectionReason = '',
+    this.affiliation,
   });
+
+  /// BR-UAT-V8-002: the boxer's confirmed Gym / Trainer (null when the
+  /// server did not send it, e.g. right after an approve / reject call).
+  final RegistrationAffiliation? affiliation;
+
+  /// Same registration with the card details (signed photo, affiliation)
+  /// kept from [previous] when this copy came back without them.
+  EventRegistration keepingCardDetailsFrom(EventRegistration previous) {
+    final photo = boxer.profilePhotoUrl.trim();
+    final usablePhoto = photo.isEmpty || photo.startsWith('http');
+    return EventRegistration(
+      registrationId: registrationId,
+      eventId: eventId,
+      organizerUserId: organizerUserId,
+      boxerUserId: boxerUserId,
+      status: status,
+      division: division,
+      boxer: usablePhoto && photo.isNotEmpty ? boxer : previous.boxer,
+      trainerUserId: trainerUserId,
+      trainerApprovalRequired: trainerApprovalRequired,
+      message: message,
+      recordUploadUrl: recordUploadUrl,
+      rejectionReason: rejectionReason,
+      reviewedBy: reviewedBy,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+      isMinor: isMinor,
+      guardianDocumentStatus: guardianDocumentStatus,
+      guardian: guardian,
+      paymentId: paymentId,
+      paymentStatus: paymentStatus,
+      reviewedAt: reviewedAt,
+      withdrawnAt: withdrawnAt,
+      withdrawalReason: withdrawalReason,
+      eventMatchId: eventMatchId,
+      event: event ?? previous.event,
+      documentsStatus: documentsStatus,
+      documentsReviewStatus: documentsReviewStatus ?? previous.documentsReviewStatus,
+      promoterDecision: promoterDecision,
+      trainerDecision: trainerDecision,
+      promoterRejectionReason: promoterRejectionReason,
+      trainerRejectionReason: trainerRejectionReason,
+      affiliation: affiliation ?? previous.affiliation,
+    );
+  }
 
   // BR-UAT-V6-004: independent promoter and trainer decisions.
   final String promoterDecision;
@@ -65,6 +112,10 @@ class EventRegistration {
   final String documentsStatus;
 
   bool get needsDocuments => documentsStatus == 'MISSING';
+
+  /// BR-UAT-V7-005: overall documentation review (NOT_REQUIRED, MISSING,
+  /// REJECTED, PENDING_REVIEW or APPROVED), saved by the server.
+  final String? documentsReviewStatus;
 
   final String registrationId;
   final String eventId;
@@ -195,6 +246,9 @@ class EventRegistration {
         json['documentsStatus'],
         fallback: 'NOT_REQUIRED',
       ).toUpperCase(),
+      documentsReviewStatus: _nullableStringValue(
+        json['documentsReviewStatus'],
+      )?.toUpperCase(),
       guardianDocumentStatus: _stringValue(
         json['guardianDocumentStatus'],
         fallback: 'NOT_REQUIRED',
@@ -205,6 +259,11 @@ class EventRegistration {
             )
           : null,
       event: eventJson == null ? null : BrioEvent.fromJson(eventJson),
+      affiliation: json['affiliation'] is Map
+          ? RegistrationAffiliation.fromJson(
+              Map<String, dynamic>.from(json['affiliation'] as Map),
+            )
+          : null,
     );
   }
 
@@ -236,6 +295,33 @@ class EventRegistration {
       'paymentStatus': paymentStatus,
       if (event != null) 'event': event!.toJson(),
     };
+  }
+}
+
+/// BR-UAT-V8-002: confirmed Gym / Trainer of a registered boxer.
+class RegistrationAffiliation {
+  const RegistrationAffiliation({
+    this.trainerUserId = '',
+    this.trainerName = '',
+    this.gymName = '',
+  });
+
+  final String trainerUserId;
+  final String trainerName;
+  final String gymName;
+
+  bool get hasTrainer => trainerName.trim().isNotEmpty;
+  bool get hasGym => gymName.trim().isNotEmpty;
+  bool get isEmpty => !hasTrainer && !hasGym;
+
+  factory RegistrationAffiliation.fromJson(Map<String, dynamic> json) {
+    final confirmed = json['confirmed'] == true;
+    String read(String key) => confirmed ? _stringValue(json[key]) : '';
+    return RegistrationAffiliation(
+      trainerUserId: read('trainerUserId'),
+      trainerName: read('trainerName'),
+      gymName: read('gymName'),
+    );
   }
 }
 

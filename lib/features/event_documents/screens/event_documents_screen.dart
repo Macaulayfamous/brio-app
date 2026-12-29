@@ -11,6 +11,7 @@ import '../models/event_document.dart';
 import '../services/event_document_service.dart';
 
 import '../../../core/localization/app_locale.dart';
+import '../../../core/widgets/app_snackbar.dart';
 
 class EventDocumentsScreen extends StatefulWidget {
   const EventDocumentsScreen({
@@ -147,9 +148,7 @@ class _EventDocumentsScreenState extends State<EventDocumentsScreen> {
 
   void _snack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   Future<void> _submit(EventDocument form) async {
@@ -171,6 +170,18 @@ class _EventDocumentsScreenState extends State<EventDocumentsScreen> {
       if (mounted) setState(() => _busy.remove(form.documentId));
     }
     await _load();
+  }
+
+  /// V7-004: uploaded files that answer no listed form (a general record,
+  /// or the answer to a form that was later removed). They are still the
+  /// boxer's files, so the promoter can review them here too.
+  List<RegistrationDocument> get _otherSubmissions {
+    final formIds = (_forms ?? const <EventDocument>[])
+        .map((f) => f.documentId)
+        .toSet();
+    return (_submissions ?? const <RegistrationDocument>[])
+        .where((s) => !formIds.contains(s.eventDocumentId))
+        .toList();
   }
 
   RegistrationDocument? _submissionFor(String documentId) {
@@ -289,8 +300,18 @@ class _EventDocumentsScreenState extends State<EventDocumentsScreen> {
             color: AppColors.goldDark,
             child: ListView.builder(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
-              itemCount: _forms!.length,
+              itemCount: _forms!.length + _otherSubmissions.length,
               itemBuilder: (_, index) {
+                if (index >= _forms!.length) {
+                  final other = _otherSubmissions[index - _forms!.length];
+                  return _UploadedFileCard(
+                    submission: other,
+                    canReview: widget.organizerMode,
+                    busy: _busy.contains(other.submissionId),
+                    onApprove: () => _review(other, 'APPROVED'),
+                    onReject: () => _review(other, 'REJECTED'),
+                  );
+                }
                 final form = _forms![index];
                 final submission = _submissionFor(form.documentId);
                 return Card(
@@ -373,6 +394,30 @@ class _EventDocumentsScreenState extends State<EventDocumentsScreen> {
                         if (submission != null) ...[
                           _StatusLine(submission: submission),
                           const SizedBox(height: 8),
+                        ] else if (widget.registrationId != null) ...[
+                          // V7-004: nothing uploaded yet, so there is
+                          // nothing to approve or reject.
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.upload_file_outlined,
+                                size: 16,
+                                color: AppColors.textMuted,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: BrioText(
+                                  tr('Not uploaded yet', 'Aún no se ha subido'),
+                                  style: const TextStyle(
+                                    color: AppColors.textMuted,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
                         ],
                         if (!widget.organizerMode &&
                             widget.registrationId != null &&
@@ -435,6 +480,94 @@ class _EventDocumentsScreenState extends State<EventDocumentsScreen> {
             ),
           ),
   );
+}
+
+/// V7-004: a boxer's file that answers no listed form, with the same
+/// review controls as a form answer.
+class _UploadedFileCard extends StatelessWidget {
+  const _UploadedFileCard({
+    required this.submission,
+    required this.canReview,
+    required this.busy,
+    required this.onApprove,
+    required this.onReject,
+  });
+
+  final RegistrationDocument submission;
+  final bool canReview;
+  final bool busy;
+  final VoidCallback onApprove;
+  final VoidCallback onReject;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = (submission.fileName ?? '').trim();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const CircleAvatar(
+                  backgroundColor: AppColors.goldSoft,
+                  child: Icon(
+                    Icons.insert_drive_file_outlined,
+                    color: AppColors.goldDark,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      BrioText(
+                        name.isEmpty
+                            ? tr('Uploaded document', 'Documento subido')
+                            : name,
+                        style: const TextStyle(fontWeight: FontWeight.w900),
+                      ),
+                      BrioText(
+                        tr('Uploaded by the boxer', 'Subido por el boxeador'),
+                        style: const TextStyle(
+                          color: AppColors.goldDark,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _StatusLine(submission: submission),
+            if (submission.downloadUrl != null) ...[
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: () => launchUrl(
+                  Uri.parse(submission.downloadUrl!),
+                  mode: LaunchMode.externalApplication,
+                ),
+                icon: const Icon(Icons.visibility_outlined),
+                label: BrioOneLine(tr('Review file', 'Revisar archivo')),
+              ),
+            ],
+            if (canReview && submission.isAwaitingReview) ...[
+              const SizedBox(height: 8),
+              ApproveRejectButtons(
+                busy: busy,
+                onApprove: onApprove,
+                onReject: onReject,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _DocumentSkeleton extends StatelessWidget {

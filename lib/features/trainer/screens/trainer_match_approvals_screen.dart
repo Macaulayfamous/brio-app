@@ -9,6 +9,8 @@ import '../services/trainer_match_approval_service.dart';
 import '../services/trainer_pending_counts.dart';
 import '../models/trainer_registration_approval.dart' show decisionLabel;
 import '../widgets/approval_widgets.dart';
+import '../../../core/utils/brio_links.dart';
+import '../../../core/widgets/app_snackbar.dart';
 
 class TrainerMatchApprovalsScreen extends StatefulWidget {
   const TrainerMatchApprovalsScreen({super.key});
@@ -220,9 +222,7 @@ class _TrainerMatchApprovalsScreenState
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   void _openDetails(TrainerMatchApproval approval) {
@@ -455,28 +455,40 @@ class _ApprovalCard extends StatelessWidget {
           ),
           child: Column(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      tr('Request #${approval.shortId}', 'Solicitud #${approval.shortId}'),
-                      style: const TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+              // V7-003: request number on one line, status under it, so
+              // neither is broken into pieces.
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  tr('Request #${approval.shortId}', 'Solicitud #${approval.shortId}'),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
                   ),
-                  ApprovalStatusChip(
-                    label: directRequestStatusLabel(approval.status),
-                    tone: toneForDecision(approval.status),
-                  ),
-                ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ApprovalStatusChip(
+                  label: directRequestStatusLabel(approval.status),
+                  tone: toneForDecision(approval.status),
+                ),
               ),
               const SizedBox(height: 12),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: _BoxerMini(boxer: approval.challenger)),
+                  Expanded(
+                    child: _BoxerMini(
+                      boxer: approval.challenger,
+                      role: tr('Requesting boxer', 'Boxeador solicitante'),
+                    ),
+                  ),
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 10),
                     child: BrioText(
@@ -487,7 +499,12 @@ class _ApprovalCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Expanded(child: _BoxerMini(boxer: approval.defender)),
+                  Expanded(
+                    child: _BoxerMini(
+                      boxer: approval.defender,
+                      role: tr('Requested boxer', 'Boxeador solicitado'),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 14),
@@ -545,34 +562,42 @@ class _ApprovalCard extends StatelessWidget {
 }
 
 class _BoxerMini extends StatelessWidget {
-  const _BoxerMini({required this.boxer});
+  const _BoxerMini({required this.boxer, required this.role});
   final MatchApprovalBoxerSnapshot boxer;
+  final String role;
 
   @override
   Widget build(BuildContext context) {
+    // V7-003: photo and name open the boxer's full profile; coming back
+    // keeps the request as it was (nothing is decided by opening it).
+    void open() => openBrioUser(context, boxer.userId);
     return Column(
       children: [
-        CircleAvatar(
-          radius: 24,
-          backgroundColor: AppColors.primarySoft,
-          backgroundImage: boxer.profilePhotoUrl.isNotEmpty
-              ? NetworkImage(boxer.profilePhotoUrl)
-              : null,
-          child: boxer.profilePhotoUrl.isEmpty
-              ? BrioText(
-                  boxer.initials,
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                )
-              : null,
+        Text(
+          role,
+          maxLines: 2,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: AppColors.textMuted,
+            fontSize: 9.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        InkWell(
+          onTap: open,
+          customBorder: const CircleBorder(),
+          child: ApprovalAvatar(
+            photoUrl: boxer.profilePhotoUrl,
+            initials: boxer.initials,
+            radius: 24,
+          ),
         ),
         const SizedBox(height: 7),
-        BrioText(
+        BrioLinkText(
           boxer.displayName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          onTap: open,
+          maxLines: 2,
           style: const TextStyle(
             color: AppColors.textPrimary,
             fontSize: 11.5,
@@ -585,8 +610,7 @@ class _BoxerMini extends StatelessWidget {
             boxer.weight.isEmpty ? '' : '${boxer.weight} kg',
             boxer.weightClass.replaceAll('_', ' '),
           ].where((v) => v.isNotEmpty).join(' · '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          maxLines: 2,
           textAlign: TextAlign.center,
           style: const TextStyle(color: AppColors.textMuted, fontSize: 9.5),
         ),
@@ -662,8 +686,14 @@ class _ApprovalDetails extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: _BoxerMini(boxer: approval.challenger)),
+                Expanded(
+                  child: _BoxerMini(
+                    boxer: approval.challenger,
+                    role: tr('Requesting boxer', 'Boxeador solicitante'),
+                  ),
+                ),
                 const BrioText(
                   'VS',
                   style: TextStyle(
@@ -672,7 +702,12 @@ class _ApprovalDetails extends StatelessWidget {
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                Expanded(child: _BoxerMini(boxer: approval.defender)),
+                Expanded(
+                  child: _BoxerMini(
+                    boxer: approval.defender,
+                    role: tr('Requested boxer', 'Boxeador solicitado'),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 24),

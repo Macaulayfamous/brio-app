@@ -5,6 +5,7 @@ import '../../../../../core/utils/brio_timezones.dart';
 import '../../../../../core/localization/app_locale.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../models/event_form_data.dart';
+import '../../../../../core/widgets/app_snackbar.dart';
 
 class EventScheduleStep extends StatefulWidget {
   const EventScheduleStep({
@@ -211,11 +212,7 @@ class _EventScheduleStepState extends State<EventScheduleStep> {
 
     final today = DateUtils.dateOnly(now);
     if (eventDate == null || eventDate.isBefore(today)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: BrioText('Select an event date today or later first.'),
-        ),
-      );
+      AppSnackbar.warning(context, message: 'Select an event date today or later first.');
       return;
     }
 
@@ -339,9 +336,7 @@ class _EventScheduleStepState extends State<EventScheduleStep> {
   }
 
   void _message(String value) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(value)));
+    AppSnackbar.auto(context, message: value);
   }
 
   @override

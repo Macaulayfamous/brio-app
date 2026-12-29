@@ -7,8 +7,6 @@ import '../../../../core/localization/app_locale.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/ui/brio_art.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../trainer/models/trainer_registration_approval.dart'
-    show decisionLabel;
 import '../../../trainer/widgets/approval_widgets.dart';
 import '../../models/brio_event.dart';
 import '../../models/event_registration.dart';
@@ -18,6 +16,7 @@ import '../../../payments/services/payment_service.dart';
 import '../../../event_documents/screens/event_documents_screen.dart';
 import '../../../event_compliance/screens/guardian_compliance_screen.dart';
 import '../../../boxer/services/boxer_service.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 
 class BoxerEventDetailScreen extends StatefulWidget {
   const BoxerEventDetailScreen({required this.event, super.key});
@@ -97,9 +96,7 @@ class _BoxerEventDetailScreenState extends State<BoxerEventDetailScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   Future<bool> _openExistingPayment({String? paymentId}) async {
@@ -947,21 +944,24 @@ class _RegistrationStatusCard extends StatelessWidget {
                 ),
                 // BR-UAT-V6-004: both decisions, so the boxer sees who is
                 // still pending.
-                if (!registration.isWithdrawn &&
-                    !registration.hasMatch &&
-                    (registration.isPending || registration.isRejected)) ...[
+                // V7-005: documentation and payment shown with them; an
+                // approved part stays visible while another is pending.
+                if (!registration.isWithdrawn && !registration.hasMatch) ...[
                   const SizedBox(height: 8),
-                  DecisionRow(
-                    label: tr('Promoter', 'Promotor'),
-                    value: decisionLabel(registration.effectivePromoterDecision),
-                    tone: toneForDecision(registration.effectivePromoterDecision),
-                  ),
-                  if (registration.effectiveTrainerDecision != 'NOT_REQUIRED')
-                    DecisionRow(
-                      label: tr('Trainer', 'Entrenador'),
-                      value: decisionLabel(registration.effectiveTrainerDecision),
-                      tone: toneForDecision(registration.effectiveTrainerDecision),
+                  RegistrationProgressRows(
+                    promoterLabel: tr('Promoter', 'Promotor'),
+                    promoter: registration.effectivePromoterDecision,
+                    trainerLabel: tr('Trainer', 'Entrenador'),
+                    trainer: registration.effectiveTrainerDecision,
+                    documentation: documentationState(
+                      reviewStatus: registration.documentsReviewStatus,
+                      documentsStatus: registration.documentsStatus,
                     ),
+                    payment: paymentState(
+                      paymentStatus: registration.paymentStatus,
+                      registrationStatus: registration.status,
+                    ),
+                  ),
                 ],
               ],
             ),

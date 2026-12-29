@@ -86,7 +86,12 @@ class EventRegistrationService {
         'contentType': contentType,
         'sizeBytes': bytes.length,
         'fileName': fileName,
-        'documentType': 'RECORD',
+        // V7-004: the server links a file chosen while registering to the
+        // event's open form, so the promoter can review it right away.
+        if ((upload['eventDocumentId'] ?? '').toString().isNotEmpty)
+          'eventDocumentId': upload['eventDocumentId'].toString()
+        else
+          'documentType': 'RECORD',
       },
     );
   }

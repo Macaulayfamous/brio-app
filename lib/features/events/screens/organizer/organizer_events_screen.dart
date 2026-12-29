@@ -13,6 +13,7 @@ import '../../models/brio_event.dart';
 import '../../services/event_service.dart';
 import '../create_event/create_event_screen.dart';
 import 'organizer_event_detail_screen.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 
 class OrganizerEventsScreen extends StatefulWidget {
   const OrganizerEventsScreen({this.onEventSelected, super.key});
@@ -293,11 +294,7 @@ class _OrganizerEventsScreenState extends State<OrganizerEventsScreen> {
       setState(() {
         _events = _events.where((e) => e.eventId != draft.eventId).toList();
       });
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: BrioText(tr('Draft deleted.', 'Borrador eliminado.'))),
-        );
+      AppSnackbar.success(context, message: tr('Draft deleted.', 'Borrador eliminado.'));
       await _loadEvents(showLoading: false);
     } on ApiException catch (error) {
       if (mounted) _snack(error.message);
@@ -314,9 +311,7 @@ class _OrganizerEventsScreenState extends State<OrganizerEventsScreen> {
   }
 
   void _snack(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   Future<void> _openEvent(BrioEvent event) async {

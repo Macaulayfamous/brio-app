@@ -11,6 +11,7 @@ import '../../models/event_match.dart';
 import '../../models/live_ring.dart';
 import '../../services/live_ring_service.dart';
 import '../../services/display_session_service.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 
 class EventVirtualBellScreen extends StatefulWidget {
   const EventVirtualBellScreen({
@@ -125,9 +126,7 @@ class _EventVirtualBellScreenState extends State<EventVirtualBellScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   Future<void> _connectDisplay() async {

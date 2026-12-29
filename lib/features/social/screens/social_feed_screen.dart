@@ -40,6 +40,7 @@ import '../../profile/boxing_details_screen.dart';
 import '../../profile/profile_models.dart';
 import '../../profile/profile_service.dart';
 import '../../search/global_search_screen.dart';
+import '../../../core/widgets/app_snackbar.dart';
 
 part 'unified_profile.dart';
 
@@ -1453,18 +1454,12 @@ class _ImmersivePostPageState extends State<_ImmersivePostPage> {
     await widget.service.repost(post.postId, text: text);
     await widget.onChanged();
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: BrioText(
-            text.isEmpty
+      AppSnackbar.auto(context, message: text.isEmpty
                 ? tr(
                     'Reposted to your BRIO feed.',
                     'Republicado en tu feed de BRIO.',
                   )
-                : tr('Quote repost published.', 'Cita republicada.'),
-          ),
-        ),
-      );
+                : tr('Quote repost published.', 'Cita republicada.'));
     }
   }
 
@@ -2101,20 +2096,12 @@ class _EventPromoState extends State<_EventPromo> {
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: BrioText(
-                error is ApiException
+        AppSnackbar.error(context, message: error is ApiException
                     ? error.message
                     : tr(
                         'This event could not be opened.',
                         'No se pudo abrir este evento.',
-                      ),
-              ),
-            ),
-          );
+                      ));
       }
     } finally {
       service.dispose();
@@ -2381,11 +2368,7 @@ class _PostCardState extends State<_PostCard> {
       targetId: post.postId,
     );
     if (sent == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: BrioText(tr('Report submitted.', 'Reporte enviado.')),
-        ),
-      );
+      AppSnackbar.success(context, message: tr('Report submitted.', 'Reporte enviado.'));
     }
   }
 
@@ -2436,9 +2419,7 @@ class _PostCardState extends State<_PostCard> {
         _viewerReaction = previousType;
         _reactionSummary = previousSummary;
       });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: BrioText(error.toString())));
+      AppSnackbar.error(context, message: error.toString());
     } finally {
       if (mounted) setState(() => _savingReaction = false);
     }
@@ -2484,9 +2465,7 @@ class _PostCardState extends State<_PostCard> {
       widget.onDeleted();
     } catch (error) {
       if (context.mounted)
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: BrioText(error.toString())));
+        AppSnackbar.error(context, message: error.toString());
     }
   }
 
@@ -2496,23 +2475,15 @@ class _PostCardState extends State<_PostCard> {
       await Future<void>.delayed(const Duration(milliseconds: 450));
       await widget.onReposted();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: BrioText(
-            text.trim().isEmpty
+      AppSnackbar.auto(context, message: text.trim().isEmpty
                 ? tr(
                     'Reposted to your BRIO feed.',
                     'Republicado en tu feed de BRIO.',
                   )
-                : tr('Quote repost published.', 'Cita republicada.'),
-          ),
-        ),
-      );
+                : tr('Quote repost published.', 'Cita republicada.'));
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: BrioText(error.toString())));
+      AppSnackbar.error(context, message: error.toString());
     }
   }
 
@@ -4635,9 +4606,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
       });
     } catch (error) {
       if (mounted)
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: BrioText(error.toString())));
+        AppSnackbar.error(context, message: error.toString());
     }
   }
 

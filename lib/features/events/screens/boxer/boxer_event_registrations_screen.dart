@@ -7,6 +7,7 @@ import '../../models/event_registration.dart';
 import '../../services/event_registration_service.dart';
 import '../../services/event_service.dart';
 import 'boxer_event_detail_screen.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 
 class BoxerEventRegistrationsScreen extends StatefulWidget {
   const BoxerEventRegistrationsScreen({super.key});
@@ -100,9 +101,7 @@ class _BoxerEventRegistrationsScreenState
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   Future<void> _openRegistration(EventRegistration registration) async {

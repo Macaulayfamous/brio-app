@@ -6,6 +6,7 @@ import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/ui/brio_ui.dart';
 import '../../../models/corner_view.dart';
 import '../../../models/event_form_data.dart';
+import '../../../../../core/widgets/app_snackbar.dart';
 
 class EventDivisionsStep extends StatefulWidget {
   const EventDivisionsStep({
@@ -197,9 +198,7 @@ class _EventDivisionsStepState extends State<EventDivisionsStep> {
   }
 
   void _toast(String text) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(text)));
+    AppSnackbar.auto(context, message: text);
   }
 
   void _removeWeightClass(String value) {

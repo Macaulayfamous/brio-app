@@ -5,6 +5,7 @@ import 'package:brio/core/localization/app_locale.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../models/event_match.dart';
 import '../../services/event_match_service.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 
 class EventMatchResultScreen extends StatefulWidget {
   const EventMatchResultScreen({
@@ -275,9 +276,7 @@ class _EventMatchResultScreenState extends State<EventMatchResultScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   @override

@@ -6,6 +6,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../services/trainer_service.dart';
 import 'trainer_home_screen.dart';
+import '../../../core/widgets/app_snackbar.dart';
 
 class TrainerProfileSetupScreen extends StatefulWidget {
   const TrainerProfileSetupScreen({super.key});
@@ -142,9 +143,7 @@ class _TrainerProfileSetupScreenState extends State<TrainerProfileSetupScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.error(context, message: message);
   }
 
   String? _requiredValidator(String? value, String label) {

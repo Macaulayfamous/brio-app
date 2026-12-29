@@ -12,6 +12,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../services/boxer_service.dart';
 import 'boxer_home_screen.dart';
+import '../../../core/widgets/app_snackbar.dart';
 
 class BoxerProfileSetupScreen extends StatefulWidget {
   const BoxerProfileSetupScreen({super.key});
@@ -658,9 +659,7 @@ class _BoxerProfileSetupScreenState extends State<BoxerProfileSetupScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   @override

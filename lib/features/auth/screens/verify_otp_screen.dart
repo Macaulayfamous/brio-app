@@ -18,6 +18,7 @@ import '../../trainer/services/trainer_service.dart';
 import '../services/auth_service.dart';
 import '../widgets/auth_ui.dart';
 
+import '../../../core/widgets/app_snackbar.dart';
 class VerifyOtpScreen extends StatefulWidget {
   const VerifyOtpScreen({
     required this.email,
@@ -555,9 +556,7 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   String get _maskedEmail {

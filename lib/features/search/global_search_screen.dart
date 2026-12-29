@@ -13,6 +13,7 @@ import '../events/screens/boxer/boxer_event_detail_screen.dart';
 import '../events/screens/organizer/organizer_event_detail_screen.dart';
 import '../events/services/event_service.dart';
 import '../social/screens/social_feed_screen.dart' show openBrioProfile;
+import '../../core/widgets/app_snackbar.dart';
 
 /// GT-UAT-009: search from Home, for every role.
 ///
@@ -115,16 +116,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: BrioText(
-              tr(
+        AppSnackbar.error(context, message: tr(
                 'This event is no longer available.',
                 'Este evento ya no está disponible.',
-              ),
-            ),
-          ),
-        );
+              ));
       }
     } finally {
       service.dispose();

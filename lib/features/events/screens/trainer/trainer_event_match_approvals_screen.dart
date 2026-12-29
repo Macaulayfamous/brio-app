@@ -9,6 +9,8 @@ import '../../../trainer/models/trainer_registration_approval.dart';
 import '../../../trainer/services/trainer_pending_counts.dart';
 import '../../../trainer/services/trainer_registration_approval_service.dart';
 import '../../../trainer/widgets/approval_widgets.dart';
+import '../../../../core/utils/brio_links.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 
 class TrainerEventMatchApprovalsScreen extends StatefulWidget {
   const TrainerEventMatchApprovalsScreen({super.key});
@@ -220,9 +222,7 @@ class _TrainerEventMatchApprovalsScreenState
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   Future<void> _approve(EventMatch match) async {
@@ -652,6 +652,23 @@ class _RegistrationApprovalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final promoter = item.promoterDecision.isEmpty ? 'PENDING' : item.promoterDecision;
+    final trainer = item.trainerDecision.isEmpty ? 'PENDING' : item.trainerDecision;
+    final documentation = documentationState(
+      reviewStatus: item.documentsReviewStatus,
+      documentsStatus: item.documentsStatus,
+    );
+    final payment = paymentState(
+      paymentStatus: item.paymentStatus,
+      registrationStatus: item.status,
+    );
+    final overall = overallRegistrationLabel(
+      status: item.status,
+      promoter: promoter,
+      trainer: trainer,
+      documentation: documentation,
+      payment: payment,
+    );
     Widget info(IconData icon, String text) {
       if (text.trim().isEmpty) return const SizedBox.shrink();
       return Padding(
@@ -686,21 +703,27 @@ class _RegistrationApprovalCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // V7-001: name and status in separate areas; V7-002: the boxer,
+          // the event and the organizer open their own screens.
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ApprovalAvatar(
-                photoUrl: item.boxerPhotoUrl,
-                initials: item.boxerInitials,
+              InkWell(
+                onTap: () => openBrioUser(context, item.boxerUserId),
+                customBorder: const CircleBorder(),
+                child: ApprovalAvatar(
+                  photoUrl: item.boxerPhotoUrl,
+                  initials: item.boxerInitials,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    BrioLinkText(
                       item.boxerName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      onTap: () => openBrioUser(context, item.boxerUserId),
                       style: const TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 14,
@@ -715,19 +738,17 @@ class _RegistrationApprovalCard extends StatelessWidget {
                           fontSize: 11,
                         ),
                       ),
+                    const SizedBox(height: 6),
+                    ApprovalStatusChip(label: overall, tone: overallRegistrationTone(overall)),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              ApprovalStatusChip(
-                label: registrationStatusLabel(item.status),
-                tone: toneForDecision(item.status),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          Text(
-            item.eventName,
+          BrioLinkText(
+            item.eventName.isEmpty ? tr('Event', 'Evento') : item.eventName,
+            onTap: () => openBrioEvent(context, item.eventId),
             style: const TextStyle(
               color: AppColors.textPrimary,
               fontSize: 13,
@@ -737,12 +758,44 @@ class _RegistrationApprovalCard extends StatelessWidget {
           info(Icons.sports_mma_outlined, item.eventTypeLabel),
           info(Icons.calendar_today_outlined, item.dateTime),
           info(Icons.place_outlined, item.location),
-          info(
-            Icons.business_outlined,
-            item.organizerName.isEmpty
-                ? ''
-                : tr('Organizer: ${item.organizerName}', 'Organizador: ${item.organizerName}'),
-          ),
+          if (item.organizerName.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 3),
+                    child: Icon(
+                      Icons.business_outlined,
+                      size: 14,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    tr('Organizer: ', 'Organizador: '),
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 11.5,
+                      height: 1.35,
+                    ),
+                  ),
+                  Flexible(
+                    child: BrioLinkText(
+                      item.organizerName,
+                      onTap: () => openBrioUser(context, item.organizerUserId),
+                      style: const TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           info(
             Icons.schedule_outlined,
             item.submittedDate.isEmpty
@@ -753,15 +806,14 @@ class _RegistrationApprovalCard extends StatelessWidget {
           const SizedBox(height: 10),
           const Divider(height: 1),
           const SizedBox(height: 8),
-          DecisionRow(
-            label: tr('Promoter', 'Promotor'),
-            value: decisionLabel(item.promoterDecision),
-            tone: toneForDecision(item.promoterDecision),
-          ),
-          DecisionRow(
-            label: tr('Trainer (you)', 'Entrenador (tú)'),
-            value: decisionLabel(item.trainerDecision),
-            tone: toneForDecision(item.trainerDecision),
+          // V7-005: decisions, documentation and payment together.
+          RegistrationProgressRows(
+            promoterLabel: tr('Promoter', 'Promotor'),
+            promoter: promoter,
+            trainerLabel: tr('Trainer (you)', 'Entrenador (tú)'),
+            trainer: trainer,
+            documentation: documentation,
+            payment: payment,
           ),
           if (item.rejectionReason.isNotEmpty)
             Padding(

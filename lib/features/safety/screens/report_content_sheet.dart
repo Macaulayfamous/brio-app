@@ -4,6 +4,7 @@ import '../../../core/localization/app_locale.dart';
 import '../../../core/theme/app_colors.dart';
 import '../models/safety_report.dart';
 import '../services/safety_service.dart';
+import '../../../core/widgets/app_snackbar.dart';
 
 Future<bool?> showReportContentSheet(
   BuildContext context, {
@@ -83,9 +84,7 @@ class _ReportContentSheetState extends State<_ReportContentSheet> {
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: BrioText(translateUi(error.toString()))),
-      );
+      AppSnackbar.error(context, message: translateUi(error.toString()));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }

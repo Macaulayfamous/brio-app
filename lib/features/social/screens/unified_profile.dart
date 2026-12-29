@@ -494,9 +494,7 @@ class _SocialProfileScreenState extends State<SocialProfileScreen>
 
   void _toast(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(text)));
+    AppSnackbar.auto(context, message: text);
   }
 
   @override

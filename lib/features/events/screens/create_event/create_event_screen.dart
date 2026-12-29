@@ -15,6 +15,7 @@ import 'steps/event_location_promotion_step.dart';
 import 'steps/event_review_step.dart';
 import 'steps/event_schedule_step.dart';
 import 'steps/event_timer_step.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 
 /// Six-step event wizard. Also used for full editing of an existing event
 /// (every creation field, PR-UAT-008) and for continuing an unfinished
@@ -394,13 +395,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
         return;
       }
 
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: BrioText('Event draft created successfully.'),
-          ),
-        );
+      AppSnackbar.success(context, message: 'Event draft created successfully.');
 
       Navigator.of(context).pop<BrioEvent>(event);
     } on ApiException catch (error) {
@@ -442,18 +437,10 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       );
       _draftEventId = saved.eventId;
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: BrioText(
-              tr(
+      AppSnackbar.auto(context, message: tr(
                 'Draft saved. Find it in My events → Drafts.',
                 'Borrador guardado. Encuéntralo en Mis eventos → Borradores.',
-              ),
-            ),
-          ),
-        );
+              ));
       Navigator.of(context).pop<BrioEvent>(saved);
     } on ApiException catch (error) {
       if (mounted) _showMessage(_apiMessage(error));
@@ -589,9 +576,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   Widget _buildStep(int index) {

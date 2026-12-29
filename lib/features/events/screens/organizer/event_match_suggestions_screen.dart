@@ -5,6 +5,7 @@ import 'package:brio/core/localization/app_locale.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../models/event_match.dart';
 import '../../services/event_match_service.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 
 class _AcceptedMatchInput {
   const _AcceptedMatchInput({
@@ -306,13 +307,7 @@ class _EventMatchSuggestionsScreenState
                 if (contractedWeight == null ||
                     contractedWeight < 20 ||
                     contractedWeight > 300) {
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    const SnackBar(
-                      content: BrioText(
-                        'Enter a contracted weight from 20 to 300 kg.',
-                      ),
-                    ),
-                  );
+                  AppSnackbar.error(dialogContext, message: 'Enter a contracted weight from 20 to 300 kg.');
                   return;
                 }
                 Navigator.of(dialogContext).pop(
@@ -487,9 +482,7 @@ class _EventMatchSuggestionsScreenState
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   @override

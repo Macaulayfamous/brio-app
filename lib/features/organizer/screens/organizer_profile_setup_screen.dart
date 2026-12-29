@@ -5,6 +5,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../models/organizer_profile.dart';
 import '../services/organizer_service.dart';
+import '../../../core/widgets/app_snackbar.dart';
 
 class OrganizerProfileSetupScreen extends StatefulWidget {
   const OrganizerProfileSetupScreen({super.key});
@@ -182,9 +183,7 @@ class _OrganizerProfileSetupScreenState
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.error(context, message: message);
   }
 
   @override

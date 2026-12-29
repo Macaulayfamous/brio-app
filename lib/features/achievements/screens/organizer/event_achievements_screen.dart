@@ -16,6 +16,7 @@ import '../../../events/services/event_match_service.dart';
 import '../../models/achievement.dart';
 
 import '../../services/achievement_service.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 
 class EventAchievementsScreen extends StatefulWidget {
   const EventAchievementsScreen({
@@ -110,13 +111,7 @@ class _EventAchievementsScreenState extends State<EventAchievementsScreen> {
 
   Future<void> _issue() async {
     if (_matches.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: BrioText(
-            'Complete a fight and record its official result first.',
-          ),
-        ),
-      );
+      AppSnackbar.warning(context, message: 'Complete a fight and record its official result first.');
 
       return;
     }
@@ -205,11 +200,7 @@ class _EventAchievementsScreenState extends State<EventAchievementsScreen> {
       await _load();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: BrioText(error is ApiException ? error.message : '$error')),
-        );
+      AppSnackbar.error(context, message: error is ApiException ? error.message : '$error');
     }
   }
 
@@ -417,11 +408,7 @@ class _IssueAchievementScreenState extends State<IssueAchievementScreen> {
 
       if (path == null || path.trim().isEmpty) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: BrioText('Could not access the selected photo.'),
-          ),
-        );
+        AppSnackbar.error(context, message: 'Could not access the selected photo.');
         return;
       }
 
@@ -436,11 +423,7 @@ class _IssueAchievementScreenState extends State<IssueAchievementScreen> {
 
       if (contentType == null) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: BrioText('Please select a JPEG, PNG, or WebP image.'),
-          ),
-        );
+        AppSnackbar.error(context, message: 'Please select a JPEG, PNG, or WebP image.');
         return;
       }
 
@@ -449,11 +432,7 @@ class _IssueAchievementScreenState extends State<IssueAchievementScreen> {
 
       if (size <= 0 || size > 10 * 1024 * 1024) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: BrioText('Award photo must be 10 MB or smaller.'),
-          ),
-        );
+        AppSnackbar.error(context, message: 'Award photo must be 10 MB or smaller.');
         return;
       }
 
@@ -467,16 +446,10 @@ class _IssueAchievementScreenState extends State<IssueAchievementScreen> {
       });
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: BrioText(
-            tr(
+      AppSnackbar.error(context, message: tr(
               'Could not select the award photo: $error',
               'No se pudo seleccionar la foto del premio: $error',
-            ),
-          ),
-        ),
-      );
+            ));
     }
   }
 
@@ -649,9 +622,7 @@ class _IssueAchievementScreenState extends State<IssueAchievementScreen> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: BrioText(_message(error))));
+      AppSnackbar.error(context, message: _message(error));
 
       setState(() => _saving = false);
     }

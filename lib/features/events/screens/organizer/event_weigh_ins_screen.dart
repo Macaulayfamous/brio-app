@@ -6,6 +6,7 @@ import '../../models/event_match.dart';
 import '../../models/event_weigh_in.dart';
 import '../../services/event_match_service.dart';
 import '../../services/event_weigh_in_service.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 
 class EventWeighInsScreen extends StatefulWidget {
   const EventWeighInsScreen({
@@ -174,9 +175,7 @@ class _EventWeighInsScreenState extends State<EventWeighInsScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   @override

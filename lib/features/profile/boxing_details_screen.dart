@@ -10,6 +10,7 @@ import '../social/screens/social_feed_screen.dart' show openBrioProfile;
 import 'profile_models.dart';
 import 'profile_service.dart';
 import 'weight_input.dart';
+import '../../core/widgets/app_snackbar.dart';
 
 /// Full boxing details behind the ••• control: physical details, record
 /// split, sparring offer and every completed fight. The owner can edit.
@@ -638,15 +639,7 @@ class _EditBoxingSheetState extends State<_EditBoxingSheet> {
         _isProfessional = true;
       });
       widget.onLevelChanged();
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: BrioText(
-              tr('You are now Professional.', 'Ahora eres Profesional.'),
-            ),
-          ),
-        );
+      AppSnackbar.success(context, message: tr('You are now Professional.', 'Ahora eres Profesional.'));
     } catch (e) {
       if (mounted) {
         setState(

@@ -32,6 +32,7 @@ import '../../social/screens/social_feed_screen.dart';
 import '../models/boxer_profile.dart';
 
 import '../services/boxer_service.dart';
+import '../../../core/widgets/app_snackbar.dart';
 
 class BoxerHomeScreen extends StatefulWidget {
   const BoxerHomeScreen({required this.initialProfile, super.key});
@@ -347,9 +348,7 @@ class _BoxerHomeScreenState extends State<BoxerHomeScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   Widget _preservedPages() {

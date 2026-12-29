@@ -11,6 +11,7 @@ import 'role_selection_screen.dart';
 import 'splash_screen.dart';
 import 'verify_otp_screen.dart';
 
+import '../../../core/widgets/app_snackbar.dart';
 class SignInScreen extends StatefulWidget {
   const SignInScreen({
     super.key,
@@ -208,9 +209,7 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   @override

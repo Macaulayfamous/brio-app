@@ -18,6 +18,7 @@ import '../../messaging/screens/messages_screen.dart';
 import '../../social/screens/social_feed_screen.dart';
 import '../models/brio_notification.dart';
 import '../services/notification_service.dart';
+import '../../../core/widgets/app_snackbar.dart';
 
 /// In-app notification centre (no push yet). Each alert names who did it and
 /// opens the right profile, conversation, post, request or event.
@@ -423,16 +424,10 @@ Future<void> openNotificationTarget(
         );
       } catch (_) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: BrioText(
-                tr(
+          AppSnackbar.error(context, message: tr(
                   'This event is no longer available.',
                   'Este evento ya no está disponible.',
-                ),
-              ),
-            ),
-          );
+                ));
         }
       } finally {
         service.dispose();

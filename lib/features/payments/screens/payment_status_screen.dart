@@ -9,6 +9,7 @@ import '../../../core/ui/brio_art.dart';
 import '../../../core/theme/app_colors.dart';
 import '../models/brio_payment.dart';
 import '../services/payment_service.dart';
+import '../../../core/widgets/app_snackbar.dart';
 
 class PaymentStatusScreen extends StatefulWidget {
   const PaymentStatusScreen({required this.initialPayment, super.key});
@@ -111,9 +112,7 @@ class _PaymentStatusScreenState extends State<PaymentStatusScreen>
   }
 
   void _message(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: BrioText(message)));
+    AppSnackbar.auto(context, message: message);
   }
 
   String _error(Object error) =>

@@ -138,13 +138,257 @@ class ApprovalStatusChip extends StatelessWidget {
       ),
       child: Text(
         label,
+        softWrap: true,
         style: TextStyle(
           color: color,
           fontSize: 10.5,
           fontWeight: FontWeight.w700,
+          height: 1.25,
         ),
       ),
     );
+  }
+}
+
+/// BR-UAT-V7-005: one documentation status for a registration.
+/// NOT_REQUIRED, MISSING, REJECTED, PENDING_REVIEW, APPROVED or REMOVED.
+String documentationState({
+  required String? reviewStatus,
+  required String documentsStatus,
+}) {
+  final review = (reviewStatus ?? '').trim().toUpperCase();
+  if (review.isNotEmpty) return review;
+  switch (documentsStatus.trim().toUpperCase()) {
+    case 'MISSING':
+      return 'MISSING';
+    case 'SUBMITTED':
+      return 'PENDING_REVIEW';
+    default:
+      return 'NOT_REQUIRED';
+  }
+}
+
+/// BR-UAT-V7-005: PAID, PENDING, FAILED, REFUNDED, CANCELLED or NOT_REQUIRED
+/// (free event). Comes from the confirmed payment, never from a tap.
+String paymentState({
+  required String? paymentStatus,
+  required String registrationStatus,
+}) {
+  final payment = (paymentStatus ?? '').trim().toUpperCase();
+  switch (payment) {
+    case 'PAID':
+    case 'SUCCEEDED':
+    case 'COMPLETED':
+      return 'PAID';
+    case 'FAILED':
+      return 'FAILED';
+    case 'REFUNDED':
+      return 'REFUNDED';
+    case 'CANCELLED':
+      return 'CANCELLED';
+    case 'PENDING':
+      return 'PENDING';
+  }
+  switch (registrationStatus.trim().toUpperCase()) {
+    case 'PENDING_PAYMENT':
+      return 'PENDING';
+    case 'PAYMENT_FAILED':
+      return 'FAILED';
+  }
+  return 'NOT_REQUIRED';
+}
+
+String documentationLabel(String state) {
+  switch (state) {
+    case 'APPROVED':
+      return tr('Documentation approved', 'Documentación aprobada');
+    case 'REJECTED':
+      return tr('Documentation rejected', 'Documentación rechazada');
+    case 'PENDING_REVIEW':
+      return tr('Pending review', 'Pendiente de revisión');
+    case 'MISSING':
+      return tr('Pending documentation', 'Documentación pendiente');
+    case 'REMOVED':
+      // BR-UAT-V8-001: withdrawn / rejected registration, files deleted.
+      return tr('Documents removed', 'Documentos eliminados');
+    default:
+      return tr('Not required', 'No requerido');
+  }
+}
+
+ApprovalTone documentationTone(String state) {
+  switch (state) {
+    case 'APPROVED':
+      return ApprovalTone.success;
+    case 'REJECTED':
+      return ApprovalTone.danger;
+    case 'NOT_REQUIRED':
+    case 'REMOVED':
+      return ApprovalTone.muted;
+    default:
+      return ApprovalTone.waiting;
+  }
+}
+
+String paymentLabel(String state) {
+  switch (state) {
+    case 'PAID':
+      return tr('Payment completed', 'Pago completado');
+    case 'FAILED':
+      return tr('Payment failed', 'Pago fallido');
+    case 'REFUNDED':
+      return tr('Refunded', 'Reembolsado');
+    case 'CANCELLED':
+      return tr('Payment cancelled', 'Pago cancelado');
+    case 'PENDING':
+      return tr('Pending payment', 'Pago pendiente');
+    default:
+      return tr('Not required (free)', 'No requerido (gratis)');
+  }
+}
+
+ApprovalTone paymentTone(String state) {
+  switch (state) {
+    case 'PAID':
+      return ApprovalTone.success;
+    case 'FAILED':
+    case 'CANCELLED':
+      return ApprovalTone.danger;
+    case 'NOT_REQUIRED':
+    case 'REFUNDED':
+      return ApprovalTone.muted;
+    default:
+      return ApprovalTone.waiting;
+  }
+}
+
+/// BR-UAT-V7-005: the overall result from the four parts (matrix in the
+/// UAT document). Decisions are APPROVED / REJECTED / PENDING /
+/// NOT_REQUIRED.
+String overallRegistrationLabel({
+  required String status,
+  required String promoter,
+  required String trainer,
+  required String documentation,
+  required String payment,
+}) {
+  final s = status.toUpperCase();
+  if (s == 'WITHDRAWN') return tr('Withdrawn', 'Retirado');
+  if (s.startsWith('PENDING_GUARDIAN')) {
+    return tr('Pending guardian verification', 'Pendiente de verificación del tutor');
+  }
+  if (promoter == 'REJECTED' || trainer == 'REJECTED' || s == 'REJECTED') {
+    return tr('Participation rejected', 'Participación rechazada');
+  }
+  final promoterOk = promoter == 'APPROVED';
+  final trainerOk = trainer == 'APPROVED' || trainer == 'NOT_REQUIRED';
+  if (!promoterOk && !trainerOk) return tr('Pending review', 'Por revisar');
+  if (promoterOk && !trainerOk) {
+    return tr('Pending trainer approval', 'Pendiente de aprobación del entrenador');
+  }
+  if (!promoterOk) {
+    return tr('Pending promoter approval', 'Pendiente de aprobación del promotor');
+  }
+  final docsMissing = documentation == 'MISSING' || documentation == 'REJECTED';
+  final docsReview = documentation == 'PENDING_REVIEW';
+  final unpaid = payment == 'PENDING' || payment == 'FAILED' || payment == 'CANCELLED';
+  if ((docsMissing || docsReview) && unpaid) {
+    return tr(
+      'Incomplete – documentation and payment pending',
+      'Incompleto – documentación y pago pendientes',
+    );
+  }
+  if (docsMissing) {
+    return tr('Incomplete – pending documentation', 'Incompleto – documentación pendiente');
+  }
+  if (docsReview) {
+    return tr(
+      'Incomplete – documentation pending review',
+      'Incompleto – documentación en revisión',
+    );
+  }
+  if (unpaid) return tr('Incomplete – pending payment', 'Incompleto – pago pendiente');
+  return tr('Registration complete', 'Inscripción completa');
+}
+
+ApprovalTone overallRegistrationTone(String label) {
+  final complete = <String>{
+    tr('Registration complete', 'Inscripción completa'),
+  };
+  final rejected = <String>{
+    tr('Participation rejected', 'Participación rechazada'),
+  };
+  if (complete.contains(label)) return ApprovalTone.success;
+  if (rejected.contains(label)) return ApprovalTone.danger;
+  if (label == tr('Withdrawn', 'Retirado')) return ApprovalTone.muted;
+  return ApprovalTone.waiting;
+}
+
+/// BR-UAT-V7-005: the four parts shown together, in every profile view.
+class RegistrationProgressRows extends StatelessWidget {
+  const RegistrationProgressRows({
+    super.key,
+    required this.promoterLabel,
+    required this.promoter,
+    required this.trainerLabel,
+    required this.trainer,
+    required this.documentation,
+    required this.payment,
+  });
+
+  final String promoterLabel;
+  final String promoter;
+  final String trainerLabel;
+  final String trainer;
+  final String documentation;
+  final String payment;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DecisionRow(
+          label: promoterLabel,
+          value: decisionText(promoter),
+          tone: toneForDecision(promoter),
+        ),
+        DecisionRow(
+          label: trainerLabel,
+          value: decisionText(trainer),
+          tone: toneForDecision(trainer),
+        ),
+        DecisionRow(
+          label: tr('Documentation', 'Documentación'),
+          value: documentationLabel(documentation),
+          tone: documentationTone(documentation),
+        ),
+        DecisionRow(
+          label: tr('Payment', 'Pago'),
+          value: paymentLabel(payment),
+          tone: paymentTone(payment),
+        ),
+      ],
+    );
+  }
+}
+
+/// EN / ES label for one party's decision.
+String decisionText(String decision) {
+  switch (decision.toUpperCase()) {
+    case 'APPROVED':
+      return tr('Approved', 'Aprobado');
+    case 'REJECTED':
+    case 'DECLINED':
+      return tr('Rejected', 'Rechazado');
+    case 'NOT_REQUIRED':
+      return tr('Not required', 'No requerido');
+    case 'ACCEPTED':
+      return tr('Accepted', 'Aceptado');
+    case 'CHANGES_REQUESTED':
+      return tr('Changes requested', 'Cambios solicitados');
+    default:
+      return tr('Pending', 'Pendiente');
   }
 }
 
@@ -198,7 +442,15 @@ class DecisionRow extends StatelessWidget {
               ),
             ),
           ),
-          ApprovalStatusChip(label: value, tone: tone),
+          const SizedBox(width: 8),
+          // V7-001: a long status wraps inside its chip instead of
+          // squeezing the label.
+          Flexible(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: ApprovalStatusChip(label: value, tone: tone),
+            ),
+          ),
         ],
       ),
     );
@@ -391,19 +643,35 @@ class ApprovalAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: AppColors.primarySoft,
-      backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
-      child: photoUrl.isEmpty
-          ? Text(
-              initials,
-              style: const TextStyle(
-                color: AppColors.primary,
-                fontWeight: FontWeight.w700,
-              ),
-            )
-          : null,
+    // V7-002 / V7-003: only real links are loaded; a broken or missing
+    // photo shows the initials instead of an empty circle.
+    final initialsView = Center(
+      child: Text(
+        initials,
+        style: const TextStyle(
+          color: AppColors.primary,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+    final url = photoUrl.trim();
+    return SizedBox(
+      width: radius * 2,
+      height: radius * 2,
+      child: ClipOval(
+        child: ColoredBox(
+          color: AppColors.primarySoft,
+          child: url.startsWith('http')
+              ? Image.network(
+                  url,
+                  fit: BoxFit.cover,
+                  width: radius * 2,
+                  height: radius * 2,
+                  errorBuilder: (_, __, ___) => initialsView,
+                )
+              : initialsView,
+        ),
+      ),
     );
   }
 }
