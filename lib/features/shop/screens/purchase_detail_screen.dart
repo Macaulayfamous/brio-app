@@ -119,7 +119,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> with Widget
                     SizedBox(width: 56, height: 56, child: ShopPhoto(i.photo, radius: 12, iconSize: 20)),
                     const SizedBox(width: 12),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(i.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: shopText(13.5, weight: FontWeight.w600)),
+                      Text(i.title, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: shopText(13.5, weight: FontWeight.w600)),
                       const SizedBox(height: 3),
                       Text('${i.quantity} × ${shopMoney(i.unitPriceMinor, o.currency)}', style: shopText(12, color: ShopColors.muted)),
                     ])),

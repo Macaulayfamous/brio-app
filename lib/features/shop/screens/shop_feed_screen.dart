@@ -162,7 +162,7 @@ class _ShopFeedScreenState extends State<ShopFeedScreen> {
       crossAxisCount: 2,
       mainAxisSpacing: 14,
       crossAxisSpacing: 12,
-      childAspectRatio: .66,
+      childAspectRatio: .70,
       children: children,
     ),
   );
@@ -213,12 +213,12 @@ class _ProductCard extends StatelessWidget {
           child: Opacity(opacity: p.soldOut ? .55 : 1, child: ShopPhoto(p.cover, radius: 16)),
         ),
         const SizedBox(height: 10),
-        Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: shopText(13.5, weight: FontWeight.w600, height: 1.3)),
+        Text(p.title, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: shopText(13.5, weight: FontWeight.w600, height: 1.3)),
         const SizedBox(height: 3),
-        Text(p.seller.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: shopText(11.5, color: ShopColors.muted)),
+        Text(p.seller.name, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: shopText(11.5, color: ShopColors.muted)),
         const Spacer(),
         Row(children: [
-          Text(p.price, style: shopText(15, weight: FontWeight.w800, color: ShopColors.navy)),
+          Text(p.price, maxLines: 1, style: shopText(15, weight: FontWeight.w800, color: ShopColors.navy)),
           const SizedBox(width: 6),
           if (p.soldOut)
             Text(tr('| Sold out', '| Agotado'), style: shopText(11.5, weight: FontWeight.w600, color: ShopColors.faint))
@@ -238,7 +238,7 @@ class _ProductSkeleton extends StatelessWidget {
     AspectRatio(aspectRatio: 1, child: ShopSkeleton(radius: 16)),
     SizedBox(height: 12),
     ShopSkeleton(width: 120),
-    SizedBox(height: 8),
+    SizedBox(height: 7),
     ShopSkeleton(width: 80, height: 11),
     Spacer(),
     ShopSkeleton(width: 60, height: 16),

@@ -193,10 +193,10 @@ class ShopRow extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),
     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Expanded(child: Text(label, style: shopText(13, weight: strong ? FontWeight.w700 : FontWeight.w500, color: strong ? ShopColors.ink : ShopColors.muted))),
+      Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: shopText(13, weight: strong ? FontWeight.w700 : FontWeight.w500, color: strong ? ShopColors.ink : ShopColors.muted))),
       const SizedBox(width: 12),
       Flexible(
-        child: Text(minus ? '− $value' : value, textAlign: TextAlign.right,
+        child: Text(minus ? '− $value' : value, textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis,
             style: shopText(strong ? 15 : 13, weight: strong ? FontWeight.w800 : FontWeight.w600, color: valueColor ?? ShopColors.ink)),
       ),
     ]),

@@ -237,7 +237,7 @@ class _EventCard extends StatelessWidget {
         const SizedBox(width: 14),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(event.eventName, maxLines: 2, overflow: TextOverflow.ellipsis, style: shopText(14.5, weight: FontWeight.w700)),
+            Text(event.eventName, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: shopText(14.5, weight: FontWeight.w700)),
             const SizedBox(height: 3),
             Text(
               [event.organizer.displayName, if (event.schedule.startTime.isNotEmpty) event.schedule.startTime].where((s) => s.isNotEmpty).join(' · '),

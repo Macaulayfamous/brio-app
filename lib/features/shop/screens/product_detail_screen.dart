@@ -129,7 +129,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 Text(p.category.toUpperCase(), style: shopText(11, weight: FontWeight.w700, color: ShopColors.goldDeep, spacing: 1.2)),
                 const SizedBox(height: 6),
               ],
-              Text(p.title, style: shopText(21, weight: FontWeight.w700, height: 1.25)),
+              Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: shopText(21, weight: FontWeight.w700, height: 1.25)),
               const SizedBox(height: 10),
               Row(children: [
                 Text(shopMoney(p.priceMinor, p.currency, showCode: true), style: shopText(20, weight: FontWeight.w800, color: ShopColors.navy)),

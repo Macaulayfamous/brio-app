@@ -67,9 +67,9 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                   SizedBox(width: 60, height: 60, child: ShopPhoto(i?.photo, radius: 13, iconSize: 20)),
                   const SizedBox(width: 12),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${o.quantity}× ${i?.title ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis, style: shopText(14, weight: FontWeight.w700)),
+                    Text('${o.quantity}× ${i?.title ?? ''}', maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: shopText(14, weight: FontWeight.w700)),
                     const SizedBox(height: 4),
-                    Text(o.buyerName, style: shopText(12, color: ShopColors.muted)),
+                    Text(o.buyerName, maxLines: 1, overflow: TextOverflow.ellipsis, style: shopText(12, color: ShopColors.muted)),
                     const SizedBox(height: 7),
                     ShopStatusPill(o),
                   ])),
