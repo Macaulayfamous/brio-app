@@ -65,6 +65,7 @@ class SocialFeedScreen extends StatefulWidget {
     this.onOpenDashboard,
     this.onOpenMyProfile,
     this.scrollToTop,
+    this.homeTabs,
     super.key,
   }) : identity = SocialFeedIdentity(
          userId: profile.userId,
@@ -80,8 +81,14 @@ class SocialFeedScreen extends StatefulWidget {
     this.onOpenDashboard,
     this.onOpenMyProfile,
     this.scrollToTop,
+    this.homeTabs,
     super.key,
   });
+
+  /// BRIO-ECOM RF-005: Community / Events / BRIO Shop tabs shown under the
+  /// header. With them, Events has its own tab, so the feed keeps only
+  /// For you / Following.
+  final Widget? homeTabs;
 
   final SocialFeedIdentity identity;
   final Future<void> Function() onRefreshProfile;
@@ -403,13 +410,28 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
                     ),
                   const SizedBox(width: 14),
                 ],
-                bottom: PreferredSize(
-                  preferredSize: const Size.fromHeight(45),
-                  child: _FeedTabs(
-                    index: _tab,
-                    onChanged: (index) => setState(() => _tab = index),
-                  ),
-                ),
+                bottom: widget.homeTabs == null
+                    ? PreferredSize(
+                        preferredSize: const Size.fromHeight(45),
+                        child: _FeedTabs(
+                          index: _tab,
+                          onChanged: (index) => setState(() => _tab = index),
+                        ),
+                      )
+                    : PreferredSize(
+                        preferredSize: const Size.fromHeight(46 + 45),
+                        child: Column(
+                          children: [
+                            widget.homeTabs!,
+                            _FeedTabs(
+                              index: _tab,
+                              showEvents: false,
+                              onChanged: (index) =>
+                                  setState(() => _tab = index),
+                            ),
+                          ],
+                        ),
+                      ),
               ),
               // GT-UAT-009: global search entry on Home, every role.
               SliverToBoxAdapter(
@@ -1005,17 +1027,22 @@ class _BarButton extends StatelessWidget {
 }
 
 class _FeedTabs extends StatelessWidget {
-  const _FeedTabs({required this.index, required this.onChanged});
+  const _FeedTabs({
+    required this.index,
+    required this.onChanged,
+    this.showEvents = true,
+  });
 
   final int index;
   final ValueChanged<int> onChanged;
+  final bool showEvents;
 
   @override
   Widget build(BuildContext context) {
     final labels = [
       tr('For you', 'Para ti'),
       tr('Following', 'Siguiendo'),
-      tr('Events', 'Eventos'),
+      if (showEvents) tr('Events', 'Eventos'),
     ];
     return Container(
       height: 45,

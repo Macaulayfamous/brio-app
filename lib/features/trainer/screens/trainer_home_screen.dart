@@ -13,6 +13,7 @@ import '../../auth/screens/welcome_screen.dart';
 import '../../events/screens/trainer/trainer_event_match_approvals_screen.dart';
 import '../../trainer_relationships/screens/trainer_relationships_screen.dart';
 import '../../social/screens/social_feed_screen.dart';
+import '../../home/brio_home_tabs.dart';
 import '../../messaging/screens/messages_screen.dart';
 import '../../../core/constants/api_endpoints.dart';
 import '../../../core/ui/brio_nav_bar.dart';
@@ -186,17 +187,21 @@ class _TrainerHomeScreenState extends State<TrainerHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
-      SocialFeedScreen.forIdentity(
-        identity: SocialFeedIdentity(
-          userId: _profile.userId,
-          displayName: _profile.displayName,
-          role: _profile.role,
-          avatarUrl: _profile.profilePhotoUrl,
+      // BRIO-ECOM RF-005: Community / Events / BRIO Shop.
+      BrioHomeTabs(
+        community: (tabs) => SocialFeedScreen.forIdentity(
+          identity: SocialFeedIdentity(
+            userId: _profile.userId,
+            displayName: _profile.displayName,
+            role: _profile.role,
+            avatarUrl: _profile.profilePhotoUrl,
+          ),
+          onRefreshProfile: () async {},
+          onOpenDashboard: _openDashboard,
+          onOpenMyProfile: () => _selectPage(_me),
+          scrollToTop: _feedTop,
+          homeTabs: tabs,
         ),
-        onRefreshProfile: () async {},
-        onOpenDashboard: _openDashboard,
-        onOpenMyProfile: () => _selectPage(_me),
-        scrollToTop: _feedTop,
       ),
       MessagesScreen(currentUserId: _profile.userId),
       const TrainerRelationshipsScreen(viewerRole: 'trainer'),

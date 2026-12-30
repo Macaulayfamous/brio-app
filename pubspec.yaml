@@ -51,6 +51,7 @@ dependencies:
   timezone: ^0.10.1
   # UAT V3-005: optional fingerprint / face sign-in.
   local_auth: ^2.3.0
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:

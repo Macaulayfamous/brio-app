@@ -28,6 +28,7 @@ import '../../matchmaking/screens/explore_boxers_screen.dart';
 import '../../trainer_relationships/screens/trainer_relationships_screen.dart';
 import '../../payments/screens/my_payments_screen.dart';
 import '../../social/screens/social_feed_screen.dart';
+import '../../home/brio_home_tabs.dart';
 
 import '../models/boxer_profile.dart';
 
@@ -357,13 +358,17 @@ class _BoxerHomeScreenState extends State<BoxerHomeScreen> {
     return IndexedStack(
       index: _selectedIndex,
       children: <Widget>[
-        SocialFeedScreen(
-          profile: _profile,
-          events: _featuredEvents,
-          onRefreshProfile: _refreshProfile,
-          onOpenDashboard: _openDashboard,
-          onOpenMyProfile: _openProfile,
-          scrollToTop: _feedTop,
+        // BRIO-ECOM RF-005: Community / Events / BRIO Shop.
+        BrioHomeTabs(
+          community: (tabs) => SocialFeedScreen(
+            profile: _profile,
+            events: _featuredEvents,
+            onRefreshProfile: _refreshProfile,
+            onOpenDashboard: _openDashboard,
+            onOpenMyProfile: _openProfile,
+            scrollToTop: _feedTop,
+            homeTabs: tabs,
+          ),
         ),
         const ExploreBoxersScreen(),
         _RequestsHub(
