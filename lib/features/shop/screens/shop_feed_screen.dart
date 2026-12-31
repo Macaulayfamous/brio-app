@@ -141,8 +141,8 @@ class _ShopFeedScreenState extends State<ShopFeedScreen> {
                         : ShopEmpty(
                             icon: Icons.storefront_outlined,
                             title: tr('The shop is opening soon', 'La tienda abre pronto'),
-                            body: tr('Gloves, wraps and gear from BRIO gyms, trainers and promoters will appear here.',
-                                'Guantes, vendas y equipo de gimnasios, entrenadores y promotores BRIO aparecerán aquí.'),
+                            body: tr('Gloves, wraps and gear from BRIMX gyms, trainers and promoters will appear here.',
+                                'Guantes, vendas y equipo de gimnasios, entrenadores y promotores BRIMX aparecerán aquí.'),
                           ),
                   )
                 else

@@ -178,8 +178,8 @@ class _PaymentStatusScreenState extends State<PaymentStatusScreen>
                   BrioText(
                     _payment.isPending
                         ? tr(
-                            'Complete the secure Stripe checkout, then return to Brio.',
-                            'Completa el pago seguro con Stripe y luego regresa a Brio.',
+                            'Complete the secure Stripe checkout, then return to BRIMX.',
+                            'Completa el pago seguro con Stripe y luego regresa a BRIMX.',
                           )
                         : _payment.isPaid
                         ? tr(

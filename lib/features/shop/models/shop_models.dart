@@ -41,6 +41,8 @@ class ShopSellerRef {
 }
 
 /// Seller-only money breakdown for one payment (RF-029).
+/// EC-UAT-V1-003: one fee, "BRIMX commission + card fee + VAT" = 10% + MXN $3 per item.
+/// Orders made before that keep their old split (commission / processing / VAT).
 class ShopBreakdown {
   const ShopBreakdown({
     required this.grossMinor,
@@ -50,6 +52,8 @@ class ShopBreakdown {
     required this.vatMinor,
     required this.deductionMinor,
     required this.proceedsMinor,
+    this.units = 1,
+    this.fixedPerUnitMinor = 300,
   });
 
   final int grossMinor;
@@ -59,6 +63,14 @@ class ShopBreakdown {
   final int vatMinor;
   final int deductionMinor;
   final int proceedsMinor;
+  final int units;
+  final int fixedPerUnitMinor;
+
+  /// The combined fee (same as the whole deduction).
+  int get feeMinor => deductionMinor;
+
+  /// An order from before the single fee: show its original lines.
+  bool get legacySplit => processingMinor > 0 || vatMinor > 0;
 
   factory ShopBreakdown.fromJson(Map<String, dynamic>? j) {
     final m = j ?? const <String, dynamic>{};
@@ -68,25 +80,31 @@ class ShopBreakdown {
       commissionMinor: _i(m['commissionMinor']),
       processingMinor: _i(m['processingMinor']),
       vatMinor: _i(m['vatMinor']),
-      deductionMinor: _i(m['deductionMinor']),
+      deductionMinor: _i(m['feeMinor'] ?? m['deductionMinor']),
       proceedsMinor: _i(m['proceedsMinor']),
+      units: _i(m['units']) > 0 ? _i(m['units']) : 1,
+      fixedPerUnitMinor: m['fixedPerUnitMinor'] == null ? 300 : _i(m['fixedPerUnitMinor']),
     );
   }
 
-  /// Same formula as the server (RF-028), for the live preview while typing.
-  factory ShopBreakdown.estimate(int grossMinor) {
-    final commission = (grossMinor * 1000 / 10000).round();
-    final processing = grossMinor > 0 ? (grossMinor * 360 / 10000).round() + 300 : 0;
-    final vat = ((commission + processing) * 1600 / 10000).round();
-    final deduction = commission + processing + vat;
+  /// Same formula as the server, for the live preview while typing:
+  /// 10% of the amount + MXN $3 for each unit (only the 10% for USD).
+  factory ShopBreakdown.estimate(int grossMinor, {int units = 1, String currency = 'MXN'}) {
+    final qty = units < 1 ? 1 : units;
+    final fixedPerUnit = currency == 'MXN' ? 300 : 0;
+    final percent = (grossMinor * 1000 / 10000).round();
+    final raw = percent + (grossMinor > 0 ? fixedPerUnit * qty : 0);
+    final fee = raw > grossMinor ? grossMinor : raw;
     return ShopBreakdown(
       grossMinor: grossMinor,
       commissionBps: 1000,
-      commissionMinor: commission,
-      processingMinor: processing,
-      vatMinor: vat,
-      deductionMinor: deduction,
-      proceedsMinor: (grossMinor - deduction).clamp(0, grossMinor),
+      commissionMinor: fee,
+      processingMinor: 0,
+      vatMinor: 0,
+      deductionMinor: fee,
+      proceedsMinor: grossMinor - fee,
+      units: qty,
+      fixedPerUnitMinor: fixedPerUnit,
     );
   }
 }

@@ -81,7 +81,7 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                 if (o.refundedAt != null) ShopRow(tr('Refunded', 'Reembolsado'), shopDate(o.refundedAt)),
                 if (o.refundReason != null) ShopRow(tr('Refund reason', 'Motivo del reembolso'), o.refundReason!),
                 if (o.refunded) ShopRow(tr('Stock', 'Inventario'), o.restocked ? tr('Units returned to stock', 'Unidades regresadas al inventario') : tr('Not returned to stock', 'No regresó al inventario')),
-                ShopRow(tr('Channel', 'Canal'), 'BRIO Shop'),
+                ShopRow(tr('Channel', 'Canal'), 'BRIMX Shop'),
                 if (o.providerRef != null) ShopRow(tr('Stripe reference', 'Referencia de Stripe'), o.providerRef!, valueColor: ShopColors.faint),
               ]),
             ),

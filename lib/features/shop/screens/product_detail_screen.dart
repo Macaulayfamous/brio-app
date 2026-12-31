@@ -161,7 +161,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(p.seller.name, style: shopText(14, weight: FontWeight.w700)),
                   const SizedBox(height: 2),
-                  Text(tr('Seller on BRIO Shop', 'Vendedor en BRIO Shop'), style: shopText(11.5, color: ShopColors.muted)),
+                  Text(tr('Seller on BRIMX Shop', 'Vendedor en BRIMX Shop'), style: shopText(11.5, color: ShopColors.muted)),
                 ])),
                 const Icon(Icons.verified_rounded, color: ShopColors.blue, size: 20),
               ]),

@@ -14,7 +14,7 @@ class BrioLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       image: true,
-      label: 'BRIO',
+      label: 'BRIMX',
       child: SizedBox(
         width: width,
         child: Column(
@@ -48,7 +48,7 @@ class BrioLogo extends StatelessWidget {
             ),
             SizedBox(height: width * 0.035),
             BrioText(
-              'BRIO',
+              'BRIMX',
               style: TextStyle(
                 color: onDarkBackground ? AppColors.white : AppColors.blueDark,
                 fontSize: width * 0.205,

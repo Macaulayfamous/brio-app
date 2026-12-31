@@ -68,7 +68,7 @@ class _MyPurchasesScreenState extends State<MyPurchasesScreen> {
           if (orders.isEmpty) {
             return ListView(children: [
               ShopEmpty(icon: Icons.shopping_bag_outlined, title: tr('No purchases yet', 'Aún no tienes compras'),
-                  body: tr('What you buy in BRIO Shop appears here with its pickup QR.', 'Lo que compres en BRIO Shop aparece aquí con su QR de entrega.')),
+                  body: tr('What you buy in BRIMX Shop appears here with its pickup QR.', 'Lo que compres en BRIMX Shop aparece aquí con su QR de entrega.')),
             ]);
           }
           final ready = orders.where((o) => o.paid || o.pendingPayment).toList();

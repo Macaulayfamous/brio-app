@@ -242,7 +242,7 @@ class EventService {
       }
     }
 
-    throw const ApiException(message: 'Brio returned an invalid event.');
+    throw const ApiException(message: 'BRIMX returned an invalid event.');
   }
 
   List<BrioEvent> _extractEventList(Map<String, dynamic> response) {

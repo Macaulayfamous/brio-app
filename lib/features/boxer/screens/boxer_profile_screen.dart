@@ -96,7 +96,7 @@ class BoxerProfileScreen extends StatelessWidget {
               'Digital trophy gallery',
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
-            subtitle: const BrioText('Explore your Brio Verified achievements'),
+            subtitle: const BrioText('Explore your BRIMX Verified achievements'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute<void>(

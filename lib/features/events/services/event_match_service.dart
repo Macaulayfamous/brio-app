@@ -332,7 +332,7 @@ class EventMatchService {
       return Map<String, dynamic>.from(data);
     }
 
-    throw const ApiException(message: 'Brio returned an invalid event match.');
+    throw const ApiException(message: 'BRIMX returned an invalid event match.');
   }
 
   List<EventMatch> _extractMatchList(

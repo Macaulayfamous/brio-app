@@ -225,14 +225,14 @@ class BrioPanelLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'BRIO',
+    label: 'BRIMX',
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         BrioMark(size: height),
         SizedBox(width: height * .3),
         BrioText(
-          'BRIO',
+          'BRIMX',
           style: TextStyle(
             color: Colors.white,
             fontSize: height * .72,

@@ -209,7 +209,7 @@ const Map<String, String> _spanishUi = <String, String>{
   'Public': 'Público',
   'Private': 'Privado',
 
-  'Welcome to Brio': 'Bienvenido a Brio',
+  'Welcome to BRIMX': 'Bienvenido a BRIMX',
   'Sign in': 'Iniciar sesión',
   'Sign up': 'Crear cuenta',
   'Sign out': 'Cerrar sesión',
@@ -359,7 +359,7 @@ const Map<String, String> _spanishUi = <String, String>{
   'Digital trophy gallery': 'Galería digital de trofeos',
   'My achievements': 'Mis logros',
   'Issue achievement': 'Emitir logro',
-  'Issue Brio Verified achievement': 'Emitir logro verificado por Brio',
+  'Issue BRIMX Verified achievement': 'Emitir logro verificado por BRIMX',
   'Achievement type': 'Tipo de logro',
   'Official title': 'Título oficial',
   'Issuing organization': 'Organización emisora',
@@ -370,7 +370,7 @@ const Map<String, String> _spanishUi = <String, String>{
   'Choose image': 'Elegir imagen',
   'View official record': 'Ver registro oficial',
   'View official event': 'Ver evento oficial',
-  'BRIO VERIFIED': 'VERIFICADO POR BRIO',
+  'BRIMX VERIFIED': 'VERIFICADO POR BRIMX',
   'YOUR OFFICIAL COLLECTION': 'TU COLECCIÓN OFICIAL',
 
   'Payment': 'Pago',
@@ -636,8 +636,8 @@ const Map<String, String> _spanishUi = <String, String>{
   'Choose your language': 'Elige tu idioma',
   'You can change this at any time.': 'Puedes cambiarlo en cualquier momento.',
   'Update a published event?': '¿Actualizar un evento publicado?',
-  'Fighters may already be planning around these details. BRIO will record this change in the event history. Confirm that the new date, time, timezone and registration information are correct.':
-      'Es posible que los boxeadores ya estén planificando con estos datos. BRIO registrará este cambio en el historial del evento. Confirma que la nueva fecha, hora, zona horaria y datos de inscripción sean correctos.',
+  'Fighters may already be planning around these details. BRIMX will record this change in the event history. Confirm that the new date, time, timezone and registration information are correct.':
+      'Es posible que los boxeadores ya estén planificando con estos datos. BRIMX registrará este cambio en el historial del evento. Confirma que la nueva fecha, hora, zona horaria y datos de inscripción sean correctos.',
   'Keep current details': 'Conservar datos actuales',
   'Confirm changes': 'Confirmar cambios',
   'Edit event': 'Editar evento',
@@ -723,13 +723,13 @@ const Map<String, String> _spanishUi = <String, String>{
   'Video': 'Video',
   'View event': 'Ver evento',
   'Delete post?': '¿Eliminar publicación?',
-  'This removes the post from the Brio feed.':
-      'Esto elimina la publicación del feed de Brio.',
-  'Reposted to your Brio feed.': 'Se volvió a publicar en tu feed de Brio.',
+  'This removes the post from the BRIMX feed.':
+      'Esto elimina la publicación del feed de BRIMX.',
+  'Reposted to your BRIMX feed.': 'Se volvió a publicar en tu feed de BRIMX.',
   'Delete post': 'Eliminar publicación',
   'New post': 'Nueva publicación',
   'Share': 'Compartir',
-  'Public • Brio community': 'Público • Comunidad Brio',
+  'Public • BRIMX community': 'Público • Comunidad BRIMX',
   'Add photo or video': 'Agregar foto o video',
   'Bring your training, fight night or boxing story to life.':
       'Dale vida a tu entrenamiento, noche de pelea o historia de boxeo.',
@@ -740,7 +740,7 @@ const Map<String, String> _spanishUi = <String, String>{
   'Join the corner talk…': 'Únete a la conversación…',
   'Explain the required changes': 'Explica los cambios requeridos',
   'Round minutes': 'Minutos por asalto',
-  'Report to BRIO': 'Reportar a BRIO',
+  'Report to BRIMX': 'Reportar a BRIMX',
   'Submit report': 'Enviar reporte',
   'Block account': 'Bloquear cuenta',
   'Unblock account': 'Desbloquear cuenta',
@@ -765,8 +765,8 @@ const Map<String, String> _spanishUi = <String, String>{
       'No se pudo completar la solicitud de seguridad',
   'Mark all read': 'Marcar todo como leído',
   'You’re all caught up': 'Estás al día',
-  'Important BRIO updates will appear here.':
-      'Las actualizaciones importantes de BRIO aparecerán aquí.',
+  'Important BRIMX updates will appear here.':
+      'Las actualizaciones importantes de BRIMX aparecerán aquí.',
   'New corner message': 'Nuevo mensaje de esquina',
   'Guardian verification approved': 'Verificación del tutor aprobada',
   'Guardian verification needs attention':
@@ -778,10 +778,10 @@ const Map<String, String> _spanishUi = <String, String>{
   'Event document approved': 'Documento del evento aprobado',
   'Event document needs attention': 'El documento del evento requiere atención',
   'Your event document was approved.': 'Tu documento del evento fue aprobado.',
-  'BRIO safety warning': 'Advertencia de seguridad de BRIO',
-  'BRIO moderation update': 'Actualización de moderación de BRIO',
-  'A safety action was applied to your BRIO content or account.':
-      'Se aplicó una acción de seguridad a tu contenido o cuenta de BRIO.',
+  'BRIMX safety warning': 'Advertencia de seguridad de BRIMX',
+  'BRIMX moderation update': 'Actualización de moderación de BRIMX',
+  'A safety action was applied to your BRIMX content or account.':
+      'Se aplicó una acción de seguridad a tu contenido o cuenta de BRIMX.',
   'Registration payment confirmed': 'Pago de inscripción confirmado',
   'Your payment was confirmed and your event registration is approved.':
       'Tu pago fue confirmado y tu inscripción al evento está aprobada.',
@@ -840,8 +840,8 @@ const Map<String, String> _spanishUi = <String, String>{
       'Permite al organizador ajustar combates individuales.',
   'Allowed weight difference (kg)': 'Diferencia de peso permitida (kg)',
   'Amateur record': 'Récord amateur',
-  'Approve eligible fighters, then let Brio automatically suggest compatible matches.':
-      'Aprueba a los peleadores elegibles y deja que Brio sugiera combates compatibles.',
+  'Approve eligible fighters, then let BRIMX automatically suggest compatible matches.':
+      'Aprueba a los peleadores elegibles y deja que BRIMX sugiera combates compatibles.',
   'Approve fighter?': '¿Aprobar peleador?',
   'Approve match?': '¿Aprobar combate?',
   'Approve this match?': '¿Aprobar este combate?',
@@ -860,36 +860,36 @@ const Map<String, String> _spanishUi = <String, String>{
       'Los boxeadores usarán esta información para conocer tu experiencia y solicitarte como entrenador.',
   'Boxing record proof': 'Comprobante de récord',
   'Boxing record upload required': 'Se requiere subir el récord',
-  'Brio could not prepare the upload.': 'Brio no pudo preparar la carga.',
-  'Brio could not reach the server. Please try again.':
-      'Brio no pudo conectar con el servidor. Inténtalo de nuevo.',
-  'Brio did not return a valid session. Please try again.':
-      'Brio no devolvió una sesión válida. Inténtalo de nuevo.',
-  'Brio returned an invalid boxer profile.':
-      'Brio devolvió un perfil de boxeador no válido.',
-  'Brio returned an invalid display session.':
-      'Brio devolvió una sesión de pantalla no válida.',
-  'Brio returned an invalid event match.':
-      'Brio devolvió un combate no válido.',
-  'Brio returned an invalid event registration.':
-      'Brio devolvió una inscripción no válida.',
-  'Brio returned an invalid event.': 'Brio devolvió un evento no válido.',
-  'Brio returned an invalid file URL.':
-      'Brio devolvió una URL de archivo no válida.',
-  'Brio returned an invalid live ring state.':
-      'Brio devolvió un estado de ring no válido.',
-  'Brio returned an invalid match approval.':
-      'Brio devolvió una aprobación no válida.',
-  'Brio returned an invalid organizer profile.':
-      'Brio devolvió un perfil de organizador no válido.',
-  'Brio returned an invalid payment.': 'Brio devolvió un pago no válido.',
-  'Brio returned an invalid trainer profile.':
-      'Brio devolvió un perfil de entrenador no válido.',
-  'Brio returned an invalid trainer relationship.':
-      'Brio devolvió una relación con entrenador no válida.',
-  'Brio returned an invalid weigh-in.': 'Brio devolvió un pesaje no válido.',
-  'Brio will compare approved fighters using age, weight, boxing level, gender, location and fight records.':
-      'Brio comparará a los peleadores aprobados por edad, peso, nivel, género, ubicación y récord.',
+  'BRIMX could not prepare the upload.': 'BRIMX no pudo preparar la carga.',
+  'BRIMX could not reach the server. Please try again.':
+      'BRIMX no pudo conectar con el servidor. Inténtalo de nuevo.',
+  'BRIMX did not return a valid session. Please try again.':
+      'BRIMX no devolvió una sesión válida. Inténtalo de nuevo.',
+  'BRIMX returned an invalid boxer profile.':
+      'BRIMX devolvió un perfil de boxeador no válido.',
+  'BRIMX returned an invalid display session.':
+      'BRIMX devolvió una sesión de pantalla no válida.',
+  'BRIMX returned an invalid event match.':
+      'BRIMX devolvió un combate no válido.',
+  'BRIMX returned an invalid event registration.':
+      'BRIMX devolvió una inscripción no válida.',
+  'BRIMX returned an invalid event.': 'BRIMX devolvió un evento no válido.',
+  'BRIMX returned an invalid file URL.':
+      'BRIMX devolvió una URL de archivo no válida.',
+  'BRIMX returned an invalid live ring state.':
+      'BRIMX devolvió un estado de ring no válido.',
+  'BRIMX returned an invalid match approval.':
+      'BRIMX devolvió una aprobación no válida.',
+  'BRIMX returned an invalid organizer profile.':
+      'BRIMX devolvió un perfil de organizador no válido.',
+  'BRIMX returned an invalid payment.': 'BRIMX devolvió un pago no válido.',
+  'BRIMX returned an invalid trainer profile.':
+      'BRIMX devolvió un perfil de entrenador no válido.',
+  'BRIMX returned an invalid trainer relationship.':
+      'BRIMX devolvió una relación con entrenador no válida.',
+  'BRIMX returned an invalid weigh-in.': 'BRIMX devolvió un pesaje no válido.',
+  'BRIMX will compare approved fighters using age, weight, boxing level, gender, location and fight records.':
+      'BRIMX comparará a los peleadores aprobados por edad, peso, nivel, género, ubicación y récord.',
   'CHOOSE ROLE': 'ELIGE TU ROL',
   'Camera access is required to scan the display QR code.':
       'Se necesita acceso a la cámara para escanear el código QR.',
@@ -955,7 +955,7 @@ const Map<String, String> _spanishUi = <String, String>{
   'Could not load matches': 'No se pudieron cargar los combates',
   'Could not load registrations': 'No se pudieron cargar las inscripciones',
   'Could not load the ring': 'No se pudo cargar el ring',
-  'Could not load your Brio feed': 'No se pudo cargar tu inicio de Brio',
+  'Could not load your BRIMX feed': 'No se pudo cargar tu inicio de BRIMX',
   'Could not save': 'No se pudo guardar',
   'Could not upload profile photo.': 'No se pudo subir la foto de perfil.',
   'Could not upload record proof.':
@@ -1047,7 +1047,7 @@ const Map<String, String> _spanishUi = <String, String>{
   'Experience gap': 'Diferencia de experiencia',
   'Explain the changes you are requesting.':
       'Explica los cambios que solicitas.',
-  'Explore your Brio Verified achievements': 'Explora tus logros Brio Verified',
+  'Explore your BRIMX Verified achievements': 'Explora tus logros BRIMX Verified',
   'Fight card is empty': 'La cartelera está vacía',
   'Fight order must be a positive number.':
       'El orden de pelea debe ser un número positivo.',
@@ -1109,13 +1109,13 @@ const Map<String, String> _spanishUi = <String, String>{
   'No weight classes added yet.': 'Aún no hay categorías de peso.',
   'Number of rounds must be between 1 and 20.':
       'El número de rounds debe estar entre 1 y 20.',
-  'Official achievements issued after Brio events will appear here automatically.':
-      'Los logros oficiales de eventos Brio aparecerán aquí automáticamente.',
+  'Official achievements issued after BRIMX events will appear here automatically.':
+      'Los logros oficiales de eventos BRIMX aparecerán aquí automáticamente.',
   'Only JPG, JPEG, PNG and PDF files are supported.':
       'Solo se admiten archivos JPG, JPEG, PNG y PDF.',
   'Only complete the event after all active matches and results have been handled.':
       'Finaliza el evento solo después de gestionar todos los combates y resultados.',
-  'Opening your BRIO conversation…': 'Abriendo tu conversación de BRIO…',
+  'Opening your BRIMX conversation…': 'Abriendo tu conversación de BRIMX…',
   'Optional result notes': 'Notas del resultado (opcional)',
   'Optional. Upload supporting proof of your boxing record.':
       'Opcional. Sube un comprobante de tu récord.',
@@ -1246,8 +1246,8 @@ const Map<String, String> _spanishUi = <String, String>{
   'Suggested': 'Sugerido',
   'Suggestions': 'Sugerencias',
   'Technical knockout (TKO)': 'Nocaut técnico (TKO)',
-  'Tell Brio about your fighting profile.':
-      'Cuéntale a Brio sobre tu perfil de pelea.',
+  'Tell BRIMX about your fighting profile.':
+      'Cuéntale a BRIMX sobre tu perfil de pelea.',
   'Tell both teams where to meet.': 'Indica a ambos equipos dónde reunirse.',
   'Tell boxers about your experience, coaching style and achievements':
       'Cuéntales a los boxeadores tu experiencia, estilo y logros',
@@ -1307,8 +1307,8 @@ const Map<String, String> _spanishUi = <String, String>{
       'No hay combates en esta categoría.',
   'There are no registrations in this category.':
       'No hay inscripciones en esta categoría.',
-  'These details help Brio calculate stronger opponent recommendations.':
-      'Estos datos ayudan a Brio a recomendar mejores rivales.',
+  'These details help BRIMX calculate stronger opponent recommendations.':
+      'Estos datos ayudan a BRIMX a recomendar mejores rivales.',
   'These names will appear on the fight card and virtual bell.':
       'Estos nombres aparecerán en la cartelera y la campana virtual.',
   'This account role is not supported.': 'Este rol de cuenta no es compatible.',
@@ -1441,12 +1441,12 @@ const Map<String, String> _spanishUi = <String, String>{
   'Boxer requests': 'Solicitudes de boxeadores',
   'Boxing': 'Boxeo',
   'Boxing event': 'Evento de boxeo',
-  'Brio Verified': 'Verificado por Brio',
-  'Brio Verified achievements issued after official events will appear here automatically.':
-      'Los logros verificados por Brio emitidos después de eventos oficiales aparecerán aquí automáticamente.',
-  'Brio is temporarily unavailable. Please try again.':
-      'Brio no está disponible por el momento. Inténtalo de nuevo.',
-  'Brio member': 'Miembro de Brio',
+  'BRIMX Verified': 'Verificado por BRIMX',
+  'BRIMX Verified achievements issued after official events will appear here automatically.':
+      'Los logros verificados por BRIMX emitidos después de eventos oficiales aparecerán aquí automáticamente.',
+  'BRIMX is temporarily unavailable. Please try again.':
+      'BRIMX no está disponible por el momento. Inténtalo de nuevo.',
+  'BRIMX member': 'Miembro de BRIMX',
   'Care': 'Me importa',
   'Change': 'Cambiar',
   'Change your filters to discover more boxing events.':
@@ -1535,8 +1535,8 @@ const Map<String, String> _spanishUi = <String, String>{
   'Haha': 'Me divierte',
   'Heavyweight': 'Pesado',
   'Invalid price': 'Precio no válido',
-  'Issue a Brio Verified achievement from a completed official fight.':
-      'Emite un logro verificado por Brio a partir de un combate oficial completado.',
+  'Issue a BRIMX Verified achievement from a completed official fight.':
+      'Emite un logro verificado por BRIMX a partir de un combate oficial completado.',
   'Issue official records': 'Emitir récords oficiales',
   'Issuing…': 'Emitiendo…',
   'Junior': 'Junior',
@@ -1634,7 +1634,7 @@ const Map<String, String> _spanishUi = <String, String>{
   'Select the event date and start time.':
       'Selecciona la fecha y la hora de inicio del evento.',
   'Senior (18+)': 'Mayor (18+)',
-  'Share with Brio': 'Compartir en Brio',
+  'Share with BRIMX': 'Compartir en BRIMX',
   'Sharing…': 'Compartiendo…',
   'Something went wrong.': 'Algo salió mal.',
   'Southpaw': 'Zurda',
@@ -1648,13 +1648,13 @@ const Map<String, String> _spanishUi = <String, String>{
   'The live ring is unavailable.': 'El ring en vivo no está disponible.',
   'The match was declined by a trainer': 'Un entrenador rechazó el combate',
   'The request could not be completed.': 'No se pudo completar la solicitud.',
-  'The requested Brio service was not found.':
-      'No se encontró el servicio de Brio solicitado.',
+  'The requested BRIMX service was not found.':
+      'No se encontró el servicio de BRIMX solicitado.',
   'This event has been cancelled.': 'Este evento fue cancelado.',
   'This event has been completed.': 'Este evento ha concluido.',
   'This field is required': 'Este campo es obligatorio',
-  'This is not a valid Brio display QR code.':
-      'Este no es un código QR válido de pantalla de Brio.',
+  'This is not a valid BRIMX display QR code.':
+      'Este no es un código QR válido de pantalla de BRIMX.',
   'This older request does not contain complete match terms.':
       'Esta solicitud anterior no contiene los términos completos del combate.',
   'This registration is no longer active.':

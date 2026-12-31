@@ -320,8 +320,8 @@ class _BoxingDetailsScreenState extends State<BoxingDetailsScreen> {
       return BrioCard(
         child: BrioText(
           tr(
-            'No Brio fights recorded yet. Results appear here after an event records them.',
-            'Aún no hay peleas registradas en Brio. Los resultados aparecen aquí cuando un evento los registra.',
+            'No BRIMX fights recorded yet. Results appear here after an event records them.',
+            'Aún no hay peleas registradas en BRIMX. Los resultados aparecen aquí cuando un evento los registra.',
           ),
           style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
         ),

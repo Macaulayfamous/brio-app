@@ -24,7 +24,7 @@ class SocialAuthor {
     return SocialAuthor(
       userId: _text(json['userId']),
       profileId: _nullableText(json['profileId']),
-      displayName: _text(json['displayName'], fallback: 'Brio member'),
+      displayName: _text(json['displayName'], fallback: 'BRIMX member'),
       role: _text(json['role'], fallback: 'Member'),
       avatarUrl: _nullableText(json['avatarUrl']),
     );
@@ -191,7 +191,7 @@ class SocialPost {
           ? SocialAuthor.fromJson(Map<String, dynamic>.from(rawAuthor))
           : SocialAuthor(
               userId: _text(json['authorUserId']),
-              displayName: 'Brio member',
+              displayName: 'BRIMX member',
               role: 'Member',
             ),
       text: _text(json['text']),
@@ -396,7 +396,7 @@ class SocialComment {
             )
           : SocialAuthor(
               userId: authorUserId,
-              displayName: 'Brio member',
+              displayName: 'BRIMX member',
               role: 'Member',
             ),
       parentCommentId: _text(json['parentCommentId']).isEmpty

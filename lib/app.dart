@@ -50,7 +50,7 @@ class _BrioAppState extends State<BrioApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Brio',
+      title: 'BRIMX',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       locale: _locale.locale,

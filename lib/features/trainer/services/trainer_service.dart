@@ -210,7 +210,7 @@ class TrainerService {
     }
 
     throw const ApiException(
-      message: 'Brio returned an invalid trainer profile.',
+      message: 'BRIMX returned an invalid trainer profile.',
     );
   }
 

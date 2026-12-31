@@ -97,7 +97,7 @@ class _MyAchievementsScreenState extends State<MyAchievementsScreen> {
                     ),
                     SizedBox(height: 8),
                     BrioText(
-                      'Official achievements issued after Brio events will appear here automatically.',
+                      'Official achievements issued after BRIMX events will appear here automatically.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: AppColors.textSecondary,
@@ -141,7 +141,7 @@ class _MyAchievementsScreenState extends State<MyAchievementsScreen> {
                   const SizedBox(width: 8),
                   Flexible(
                     child: const BrioText(
-                      'Brio Verified',
+                      'BRIMX Verified',
                       style: TextStyle(
                         color: Color(0xFF187A3D),
                         fontWeight: FontWeight.w700,

@@ -678,8 +678,8 @@ class _EventDivisionsStepState extends State<EventDivisionsStep> {
                 Expanded(
                   child: BrioText(
                     tr(
-                      'Brio confirms payment before the fighter enters your registration list.',
-                      'Brio confirma el pago antes de agregar al boxeador a tu lista de inscritos.',
+                      'BRIMX confirms payment before the fighter enters your registration list.',
+                      'BRIMX confirma el pago antes de agregar al boxeador a tu lista de inscritos.',
                     ),
                     style: const TextStyle(
                       color: AppColors.textPrimary,

@@ -54,7 +54,7 @@ class ApiClient {
       );
     } on HttpException {
       throw const ApiException(
-        message: 'Brio could not reach the server. Please try again.',
+        message: 'BRIMX could not reach the server. Please try again.',
       );
     } on FormatException {
       throw const ApiException(
@@ -94,7 +94,7 @@ class ApiClient {
       );
     } on HttpException {
       throw const ApiException(
-        message: 'Brio could not reach the server. Please try again.',
+        message: 'BRIMX could not reach the server. Please try again.',
       );
     } on FormatException {
       throw const ApiException(
@@ -134,7 +134,7 @@ class ApiClient {
       );
     } on HttpException {
       throw const ApiException(
-        message: 'Brio could not reach the server. Please try again.',
+        message: 'BRIMX could not reach the server. Please try again.',
       );
     } on FormatException {
       throw const ApiException(
@@ -242,11 +242,11 @@ class ApiClient {
     }
 
     if (statusCode == 404) {
-      return translateUi('The requested Brio service was not found.');
+      return translateUi('The requested BRIMX service was not found.');
     }
 
     if (statusCode >= 500) {
-      return translateUi('Brio is temporarily unavailable. Please try again.');
+      return translateUi('BRIMX is temporarily unavailable. Please try again.');
     }
 
     return translateUi('The request could not be completed.');

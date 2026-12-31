@@ -119,8 +119,19 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
       AppSnackbar.error(context, message: tr('Add at least one photo.', 'Agrega al menos una foto.'));
       return;
     }
+    // EC-UAT-V1-004: cost and sale price are both mandatory (a typed 0 cost is fine).
+    final cost = shopMinor(_cost.text);
+    if (_cost.text.trim().isEmpty || cost == null || cost < 0) {
+      AppSnackbar.error(context, message: tr('Add the unit acquisition cost.', 'Agrega el costo unitario del comprador.'));
+      return;
+    }
     if (price == null || price < 100) {
-      AppSnackbar.error(context, message: tr('Add a price of at least 1.', 'Agrega un precio de al menos 1.'));
+      AppSnackbar.error(context, message: tr('Add a consumer sale price of at least 1.', 'Agrega un precio de venta al consumidor de al menos 1.'));
+      return;
+    }
+    final units = int.tryParse(_quantity.text.trim());
+    if (_isNew && (units == null || units < 0)) {
+      AppSnackbar.error(context, message: tr('Add the units available (0 or more).', 'Agrega las unidades disponibles (0 o más).'));
       return;
     }
     setState(() => _saving = true);
@@ -134,8 +145,8 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
         'visibility': _public ? 'PUBLIC' : 'PRIVATE',
         'status': _hidden ? 'HIDDEN' : 'ACTIVE',
         'photoKeys': keys,
-        if (_isNew) 'quantity': int.tryParse(_quantity.text.trim()) ?? 0,
-        if (_isNew && shopMinor(_cost.text) != null) 'unitCostMinor': shopMinor(_cost.text),
+        if (_isNew) 'quantity': units,
+        'unitCostMinor': cost,
       };
       await ShopService.instance.saveProduct(productId: _p?.productId, body: body);
       if (!mounted) return;
@@ -211,31 +222,36 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
             ]),
           ])),
           const SizedBox(height: 18),
-          ShopSectionLabel(tr('Price', 'Precio')),
+          ShopSectionLabel(tr('Pricing', 'Precios')),
           ShopCard(child: Column(children: [
-            ShopField(controller: _price, label: tr('Sale price per unit', 'Precio de venta por unidad'), prefix: r'$ ', decimal: true, onChanged: (_) => setState(() {})),
+            ShopField(controller: _cost, label: tr('Unit acquisition cost', 'Costo unitario del comprador'),
+                hint: tr('What you paid for one item', 'Lo que pagaste por un artículo'), prefix: r'$ ', decimal: true, onChanged: (_) => setState(() {})),
+            ShopField(controller: _price, label: tr('Consumer sale price per unit', 'Precio de venta al consumidor por unidad'),
+                prefix: r'$ ', decimal: true, onChanged: (_) => setState(() {})),
+            if (_isNew)
+              ShopField(controller: _quantity, label: tr('Units available', 'Unidades disponibles'), hint: '0', digitsOnly: true,
+                  onChanged: (_) => setState(() {}))
+            else
+              ShopRow(tr('Units available', 'Unidades disponibles'), '${_live!.available}'),
             const SizedBox(height: 6),
             ShopChoice(options: const ['MXN', 'USD'], value: _currency, onChanged: (v) => setState(() => _currency = v)),
           ])),
           if (price > 0) ...[
             const SizedBox(height: 10),
-            ShopBreakdownCard(
-              b: ShopBreakdown.estimate(price),
+            _PricingSummary(
+              costMinor: shopMinor(_cost.text),
+              priceMinor: price,
+              units: _isNew ? (int.tryParse(_quantity.text.trim()) ?? 0) : _live!.available,
               currency: _currency,
-              title: tr('If one unit sells · only you see this', 'Si se vende una unidad · solo tú ves esto'),
               note: widget.note,
             ),
           ],
-          const SizedBox(height: 18),
-          ShopSectionLabel(tr('Stock', 'Inventario')),
-          if (_isNew)
-            ShopCard(child: Column(children: [
-              ShopField(controller: _quantity, label: tr('Units available', 'Unidades disponibles'), hint: '0', digitsOnly: true),
-              ShopField(controller: _cost, label: tr('Unit cost (private, optional)', 'Costo unitario (privado, opcional)'), prefix: r'$ ', decimal: true),
-            ]))
-          else
+          if (!_isNew) ...[
+            const SizedBox(height: 18),
+            ShopSectionLabel(tr('Stock', 'Inventario')),
             _StockCard(product: _live!, onAdd: () => _stock('PURCHASE'), onAdjust: () => _stock('ADJUSTMENT'),
                 onHistory: () => showStockHistory(context, _live!)),
+          ],
           const SizedBox(height: 18),
           ShopSectionLabel(tr('Visibility', 'Visibilidad')),
           ShopCard(
@@ -244,7 +260,7 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
               _SwitchRow(
                 title: _public ? tr('Public', 'Público') : tr('Private', 'Privado'),
                 body: _public
-                    ? tr('This product will appear in BRIO Shop.', 'Este producto aparecerá en BRIO Shop.')
+                    ? tr('This product will appear in BRIMX Shop.', 'Este producto aparecerá en BRIMX Shop.')
                     : tr('Authorized affiliated members only.', 'Solo miembros afiliados autorizados.'),
                 value: _public,
                 onChanged: (v) => setState(() => _public = v),
@@ -382,6 +398,76 @@ class _StockCard extends StatelessWidget {
           action(Icons.tune_rounded, tr('Adjust', 'Ajustar'), onAdjust),
           action(Icons.history_rounded, tr('History', 'Historial'), onHistory),
         ]),
+      ]),
+    );
+  }
+}
+
+
+/// EC-UAT-V1-004: read-only pricing summary, per unit and for all available
+/// units. Net proceeds = price − BRIMX fee; net gain = net proceeds − cost.
+/// The cost never changes the payout; it's only for the seller's own view.
+class _PricingSummary extends StatelessWidget {
+  const _PricingSummary({required this.costMinor, required this.priceMinor, required this.units, required this.currency, required this.note});
+  final int? costMinor;
+  final int priceMinor;
+  final int units;
+  final String currency;
+  final String note;
+
+  @override
+  Widget build(BuildContext context) {
+    final fee = ShopBreakdown.estimate(priceMinor, currency: currency);
+    final q = units < 0 ? 0 : units;
+    final c = costMinor;
+    final gain = c == null ? null : fee.proceedsMinor - c;
+    String m(int v) => shopMoney(v, currency);
+    String signed(int v) => v < 0 ? '−${m(-v)}' : m(v);
+
+    Widget row(String label, String one, String all, {bool strong = false, Color? color}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(children: [
+        Expanded(flex: 5, child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis,
+            style: shopText(12.5, weight: strong ? FontWeight.w700 : FontWeight.w500, color: strong ? ShopColors.ink : ShopColors.muted))),
+        Expanded(flex: 3, child: Text(one, textAlign: TextAlign.right, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis,
+            style: shopText(12.5, weight: strong ? FontWeight.w800 : FontWeight.w600, color: color ?? ShopColors.ink))),
+        Expanded(flex: 3, child: Text(all, textAlign: TextAlign.right, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis,
+            style: shopText(12.5, weight: strong ? FontWeight.w800 : FontWeight.w600, color: color ?? ShopColors.ink))),
+      ]),
+    );
+
+    final gainColor = gain == null ? ShopColors.faint : gain > 0 ? AppColors.success : AppColors.error;
+    return ShopCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.lock_outline_rounded, size: 15, color: ShopColors.goldDeep),
+          const SizedBox(width: 6),
+          Expanded(child: Text(tr('Pricing summary · only you see this', 'Resumen de precios · solo tú ves esto'),
+              maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis,
+              style: shopText(12, weight: FontWeight.w700, color: ShopColors.goldDeep))),
+        ]),
+        const SizedBox(height: 10),
+        row('', tr('Per unit', 'Por unidad'), tr('All $q units', 'Las $q unidades')),
+        const Divider(height: 10, color: ShopColors.line),
+        row(tr('Acquisition cost', 'Costo de adquisición'), c == null ? '—' : m(c), c == null ? '—' : m(c * q)),
+        row(tr('Consumer sale price', 'Precio al consumidor'), m(priceMinor), m(priceMinor * q)),
+        row(tr('BRIMX commission + card fee + VAT', 'Comisión BRIMX + cargo por tarjeta + IVA'), '−${m(fee.feeMinor)}', '−${m(fee.feeMinor * q)}'),
+        row(tr('Net proceeds', 'Pago final'), m(fee.proceedsMinor), m(fee.proceedsMinor * q), strong: true),
+        row(tr('Estimated net gain', 'Ganancia neta estimada'), gain == null ? '—' : signed(gain), gain == null ? '—' : signed(gain * q),
+            strong: true, color: gainColor),
+        const SizedBox(height: 6),
+        Text(
+          gain != null && gain <= 0
+              ? tr('At this price you don’t make a profit on each item. Your payout is still the net proceeds.',
+                  'Con este precio no obtienes ganancia por artículo. Tu pago sigue siendo el pago final.')
+              : tr('Estimate if all units sell at this price. Not a guaranteed profit.',
+                  'Estimado si se venden todas las unidades a este precio. No es una ganancia garantizada.'),
+          style: shopText(11, color: gain != null && gain <= 0 ? AppColors.error : ShopColors.faint, height: 1.45),
+        ),
+        if (note.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(note, style: shopText(11, color: ShopColors.faint, height: 1.45)),
+        ],
       ]),
     );
   }

@@ -196,7 +196,7 @@ class TrainerRelationshipService {
     }
 
     throw const ApiException(
-      message: 'Brio returned an invalid trainer relationship.',
+      message: 'BRIMX returned an invalid trainer relationship.',
     );
   }
 

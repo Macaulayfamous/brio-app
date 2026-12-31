@@ -199,7 +199,7 @@ class EventRegistrationService {
     }
 
     throw const ApiException(
-      message: 'Brio returned an invalid event registration.',
+      message: 'BRIMX returned an invalid event registration.',
     );
   }
 

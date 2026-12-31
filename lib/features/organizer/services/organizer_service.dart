@@ -139,7 +139,7 @@ class OrganizerService {
     }
 
     throw const ApiException(
-      message: 'Brio returned an invalid organizer profile.',
+      message: 'BRIMX returned an invalid organizer profile.',
     );
   }
 

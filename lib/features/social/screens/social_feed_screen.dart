@@ -332,7 +332,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
                     // UAT V2-001: the BRIO wordmark in brand blue, as in
                     // the approved earlier design.
                     const BrioText(
-                      'BRIO',
+                      'BRIMX',
                       style: TextStyle(
                         color: AppColors.primary,
                         fontSize: 21,
@@ -508,7 +508,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
                   hasScrollBody: false,
                   child: _Message(
                     icon: Icons.cloud_off_outlined,
-                    title: 'Could not load your Brio feed',
+                    title: 'Could not load your BRIMX feed',
                     detail: _error!,
                     action: _load,
                   ),
@@ -1420,7 +1420,7 @@ class _ImmersivePostPageState extends State<_ImmersivePostPage> {
       builder: (_) => _CommentsSheet(
         post: post,
         service: widget.service,
-        viewerDisplayName: tr('BRIO member', 'Miembro de BRIO'),
+        viewerDisplayName: tr('BRIMX member', 'Miembro de BRIMX'),
         onOpenProfile: (userId) {
           Navigator.pop(context);
           openBrioProfile(context, userId);
@@ -1483,8 +1483,8 @@ class _ImmersivePostPageState extends State<_ImmersivePostPage> {
     if (mounted) {
       AppSnackbar.auto(context, message: text.isEmpty
                 ? tr(
-                    'Reposted to your BRIO feed.',
-                    'Republicado en tu feed de BRIO.',
+                    'Reposted to your BRIMX feed.',
+                    'Republicado en tu feed de BRIMX.',
                   )
                 : tr('Quote repost published.', 'Cita republicada.'));
     }
@@ -2473,7 +2473,7 @@ class _PostCardState extends State<_PostCard> {
       context: context,
       builder: (_) => AlertDialog(
         title: const BrioText('Delete post?'),
-        content: const BrioText('This removes the post from the Brio feed.'),
+        content: const BrioText('This removes the post from the BRIMX feed.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -2504,8 +2504,8 @@ class _PostCardState extends State<_PostCard> {
       if (!mounted) return;
       AppSnackbar.auto(context, message: text.trim().isEmpty
                 ? tr(
-                    'Reposted to your BRIO feed.',
-                    'Republicado en tu feed de BRIO.',
+                    'Reposted to your BRIMX feed.',
+                    'Republicado en tu feed de BRIMX.',
                   )
                 : tr('Quote repost published.', 'Cita republicada.'));
     } catch (error) {
@@ -4007,7 +4007,7 @@ class _CreatePostScreenState extends State<_CreatePostScreen> {
                                   SizedBox(width: 5),
                                   Flexible(
                                     child: BrioText(
-                                      'Public • Brio community',
+                                      'Public • BRIMX community',
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: AppColors.textSecondary,
@@ -4174,7 +4174,7 @@ class _CreatePostScreenState extends State<_CreatePostScreen> {
                           color: AppColors.white,
                         ),
                   label: BrioOneLine(
-                    _saving ? 'Sharing…' : 'Share with Brio',
+                    _saving ? 'Sharing…' : 'Share with BRIMX',
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
@@ -5778,7 +5778,7 @@ class _Message extends StatelessWidget {
 
 String _role(String value) {
   final role = value.trim().toLowerCase();
-  if (role.isEmpty) return translateUi('Brio member');
+  if (role.isEmpty) return translateUi('BRIMX member');
   return '${role[0].toUpperCase()}${role.substring(1)}';
 }
 

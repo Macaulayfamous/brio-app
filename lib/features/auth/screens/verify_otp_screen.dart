@@ -261,7 +261,7 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
 
       if (!response.hasValidSession) {
         throw const ApiException(
-          message: 'Brio did not return a valid session. Please try again.',
+          message: 'BRIMX did not return a valid session. Please try again.',
         );
       }
 

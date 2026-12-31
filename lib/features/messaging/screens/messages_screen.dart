@@ -127,7 +127,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                   _ConversationLoadingMark(),
                   SizedBox(height: 18),
                   BrioText(
-                    'Opening your BRIO conversation…',
+                    'Opening your BRIMX conversation…',
                     style: TextStyle(
                       color: AppColors.textSecondary,
                       fontWeight: FontWeight.w600,
@@ -434,7 +434,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 ),
               ),
               BrioText(
-                tr('BRIO conversation', 'Conversación BRIO'),
+                tr('BRIMX conversation', 'Conversación BRIMX'),
                 style: const TextStyle(
                   fontSize: 10.5,
                   color: AppColors.textSecondary,

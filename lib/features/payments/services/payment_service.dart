@@ -99,7 +99,7 @@ class PaymentService {
     if (data is Map && data['payment'] is Map) {
       return Map<String, dynamic>.from(data['payment'] as Map);
     }
-    throw const ApiException(message: 'Brio returned an invalid payment.');
+    throw const ApiException(message: 'BRIMX returned an invalid payment.');
   }
 
   List<BrioPayment> _paymentList(dynamic value) {

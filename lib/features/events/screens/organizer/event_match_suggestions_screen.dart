@@ -154,7 +154,7 @@ class _EventMatchSuggestionsScreenState
         return AlertDialog(
           title: const BrioText('Generate match suggestions?'),
           content: const BrioText(
-            'Brio will compare approved fighters using age, weight, boxing level, gender, location and fight records.',
+            'BRIMX will compare approved fighters using age, weight, boxing level, gender, location and fight records.',
           ),
           actions: [
             TextButton(
@@ -568,7 +568,7 @@ class _EventMatchSuggestionsScreenState
         icon: Icons.auto_awesome_outlined,
         title: 'No match suggestions yet',
         message:
-            'Approve eligible fighters, then let Brio automatically suggest compatible matches.',
+            'Approve eligible fighters, then let BRIMX automatically suggest compatible matches.',
         buttonLabel: 'Generate suggestions',
         onPressed: _generateSuggestions,
       );

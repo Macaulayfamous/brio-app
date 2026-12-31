@@ -1310,7 +1310,7 @@ class _BoxerProfileSetupScreenState extends State<BoxerProfileSetupScreen> {
             const _StepHeading(
               title: 'Boxing details',
 
-              subtitle: 'Tell Brio about your fighting profile.',
+              subtitle: 'Tell BRIMX about your fighting profile.',
             ),
 
             const SizedBox(height: 24),
@@ -1414,7 +1414,7 @@ class _BoxerProfileSetupScreenState extends State<BoxerProfileSetupScreen> {
 
                   Expanded(
                     child: BrioText(
-                      'These details help Brio calculate stronger opponent recommendations.',
+                      'These details help BRIMX calculate stronger opponent recommendations.',
 
                       style: TextStyle(
                         color: AppColors.blueDark,

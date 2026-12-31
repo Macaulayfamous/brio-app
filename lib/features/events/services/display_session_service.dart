@@ -52,7 +52,7 @@ class DisplaySessionService {
     }
 
     throw const ApiException(
-      message: 'Brio returned an invalid display session.',
+      message: 'BRIMX returned an invalid display session.',
     );
   }
 

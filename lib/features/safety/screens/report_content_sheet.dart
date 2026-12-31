@@ -105,7 +105,7 @@ class _ReportContentSheetState extends State<_ReportContentSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             BrioText(
-              tr('Report to BRIO', 'Reportar a BRIO'),
+              tr('Report to BRIMX', 'Reportar a BRIMX'),
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),

@@ -64,8 +64,8 @@ class _ModerationQueueScreenState extends State<ModerationQueueScreen> {
               icon: Icons.verified_user_outlined,
               title: tr('No open reports', 'No hay reportes abiertos'),
               subtitle: tr(
-                'The BRIO community queue is clear.',
-                'La cola de la comunidad BRIO está al día.',
+                'The BRIMX community queue is clear.',
+                'La cola de la comunidad BRIMX está al día.',
               ),
               action: _refresh,
             );

@@ -229,7 +229,7 @@ class _EventAchievementsScreenState extends State<EventAchievementsScreen> {
 
         message: _matches.isEmpty
             ? 'Complete a fight and record its official result before issuing an achievement.'
-            : 'Issue a Brio Verified achievement from a completed official fight.',
+            : 'Issue a BRIMX Verified achievement from a completed official fight.',
 
         action: _matches.isEmpty ? null : _issue,
       );
@@ -486,7 +486,7 @@ class _IssueAchievementScreenState extends State<IssueAchievementScreen> {
 
     debugPrint('==============================================');
 
-    debugPrint('BRIO ACHIEVEMENT ISSUE DEBUG');
+    debugPrint('BRIMX ACHIEVEMENT ISSUE DEBUG');
 
     debugPrint('==============================================');
 
@@ -854,7 +854,7 @@ class _IssueAchievementScreenState extends State<IssueAchievementScreen> {
                   : const Icon(Icons.verified_outlined),
 
               label: BrioOneLine(
-                _saving ? 'Issuing…' : 'Issue Brio Verified achievement',
+                _saving ? 'Issuing…' : 'Issue BRIMX Verified achievement',
               ),
             ),
 
@@ -1044,7 +1044,7 @@ class AchievementCard extends StatelessWidget {
                       _Chip(achievement.typeLabel),
 
                       if (achievement.isVerified)
-                        const _Chip('Brio Verified', verified: true),
+                        const _Chip('BRIMX Verified', verified: true),
                     ],
                   ),
 

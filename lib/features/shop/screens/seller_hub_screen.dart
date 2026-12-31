@@ -121,7 +121,7 @@ class _SellerHubScreenState extends State<SellerHubScreen> with WidgetsBindingOb
   Widget _setup(MyShop shop) {
     if (!shop.roleAllowed) {
       return ShopCard(
-        child: Text(tr('Selling in BRIO Shop is for gyms, trainers and promoters.', 'Vender en BRIO Shop es para gimnasios, entrenadores y promotores.'),
+        child: Text(tr('Selling in BRIMX Shop is for gyms, trainers and promoters.', 'Vender en BRIMX Shop es para gimnasios, entrenadores y promotores.'),
             style: shopText(13, color: ShopColors.muted, height: 1.45)),
       );
     }
@@ -130,15 +130,15 @@ class _SellerHubScreenState extends State<SellerHubScreen> with WidgetsBindingOb
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(tr('Open your shop', 'Abre tu tienda'), style: shopText(16, weight: FontWeight.w700)),
         const SizedBox(height: 4),
-        Text(tr('Three steps and your products go live in BRIO Shop.', 'Tres pasos y tus productos aparecen en BRIO Shop.'),
+        Text(tr('Three steps and your products go live in BRIMX Shop.', 'Tres pasos y tus productos aparecen en BRIMX Shop.'),
             style: shopText(12.5, color: ShopColors.muted)),
         const SizedBox(height: 12),
         _Step(
           n: 1, done: shop.licensed,
-          title: tr('BRIO Shop licence', 'Licencia BRIO Shop'),
+          title: tr('BRIMX Shop licence', 'Licencia BRIMX Shop'),
           body: shop.licensed
               ? tr('Active', 'Activa')
-              : tr('BRIO activates your licence. Contact the BRIO team to turn it on.', 'BRIO activa tu licencia. Contacta al equipo BRIO para activarla.'),
+              : tr('BRIMX activates your licence. Contact the BRIMX team to turn it on.', 'BRIMX activa tu licencia. Contacta al equipo BRIMX para activarla.'),
         ),
         _Step(
           n: 2, done: shop.hasShop && shop.pickupReady,
@@ -253,7 +253,7 @@ class _Header extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(tr('MY BRIO SHOP', 'MI BRIO SHOP'), style: shopText(11, weight: FontWeight.w700, color: ShopColors.gold, spacing: 1.4)),
+                Text(tr('MY BRIMX SHOP', 'MI BRIMX SHOP'), style: shopText(11, weight: FontWeight.w700, color: ShopColors.gold, spacing: 1.4)),
                 const SizedBox(height: 6),
                 Text(
                   (shop?.shopName ?? '').isEmpty ? tr('Your shop', 'Tu tienda') : shop!.shopName,
@@ -267,7 +267,7 @@ class _Header extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    shop == null ? ' ' : shop!.canSell ? tr('Live in BRIO Shop', 'Visible en BRIO Shop') : tr('Not live yet', 'Aún no visible'),
+                    shop == null ? ' ' : shop!.canSell ? tr('Live in BRIMX Shop', 'Visible en BRIMX Shop') : tr('Not live yet', 'Aún no visible'),
                     style: shopText(12.5, weight: FontWeight.w600, color: Colors.white.withValues(alpha: .85)),
                   ),
                 ]),
@@ -459,8 +459,8 @@ class _TotalsCard extends StatelessWidget {
           stat(tr('To deliver', 'Por entregar'), '${t.toDeliver}', color: t.toDeliver > 0 ? ShopColors.goldDeep : ShopColors.ink),
         ]),
         const Divider(height: 22, color: ShopColors.line),
-        ShopRow(tr('BRIO commission', 'Comisión BRIO'), m(t.commissionMinor), minus: true),
-        ShopRow(tr('Processing + VAT', 'Procesamiento + IVA'), m(t.processingMinor + t.vatMinor), minus: true),
+        ShopRow(tr('BRIMX commission + card fee + VAT', 'Comisión BRIMX + cargo por tarjeta + IVA'),
+            m(t.commissionMinor + t.processingMinor + t.vatMinor), minus: true),
         if (t.refundedMinor > 0) ShopRow(tr('Refunded (not counted)', 'Reembolsado (no contado)'), m(t.refundedMinor), valueColor: ShopColors.faint),
       ]),
     );

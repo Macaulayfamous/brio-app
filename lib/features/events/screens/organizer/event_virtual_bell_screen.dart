@@ -1118,7 +1118,7 @@ class _DisplayQrScannerScreenState extends State<_DisplayQrScannerScreen> {
     if (sessionId == null) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'This is not a valid Brio display QR code.';
+          _errorMessage = 'This is not a valid BRIMX display QR code.';
         });
       }
       return;
@@ -1140,7 +1140,7 @@ class _DisplayQrScannerScreenState extends State<_DisplayQrScannerScreen> {
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         title: const BrioText(
-          'Scan display QR code',
+          'BRIMX Scan · Display QR',
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [

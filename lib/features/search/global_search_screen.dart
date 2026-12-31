@@ -199,7 +199,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       body: _query.length < 2
           ? BrioEmptyState(
               icon: Icons.search_rounded,
-              title: tr('Search BRIO', 'Busca en BRIO'),
+              title: tr('Search BRIMX', 'Busca en BRIMX'),
               message: tr(
                 'Type at least 2 letters of a name: boxers, trainers, gyms, promoters or events.',
                 'Escribe al menos 2 letras de un nombre: boxeadores, entrenadores, gimnasios, promotores o eventos.',

@@ -160,11 +160,11 @@ class BoxerService {
     final fileUrl = _readString(response, 'fileUrl');
 
     if (uploadUrl.isEmpty) {
-      throw const ApiException(message: 'Brio could not prepare the upload.');
+      throw const ApiException(message: 'BRIMX could not prepare the upload.');
     }
 
     if (fileUrl.isEmpty) {
-      throw const ApiException(message: 'Brio returned an invalid file URL.');
+      throw const ApiException(message: 'BRIMX returned an invalid file URL.');
     }
 
     await _putFileToS3(
@@ -178,7 +178,7 @@ class BoxerService {
     if (returnKey) {
       final key = _readString(response, 'key');
       if (key.isEmpty) {
-        throw const ApiException(message: 'Brio returned an invalid file URL.');
+        throw const ApiException(message: 'BRIMX returned an invalid file URL.');
       }
       return key;
     }
@@ -287,7 +287,7 @@ class BoxerService {
     }
 
     throw const ApiException(
-      message: 'Brio returned an invalid boxer profile.',
+      message: 'BRIMX returned an invalid boxer profile.',
     );
   }
 

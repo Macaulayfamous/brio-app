@@ -29,8 +29,8 @@ class BiometricService {
     try {
       return await _auth.authenticate(
         localizedReason: tr(
-          'Confirm it is you to sign in to Brio',
-          'Confirma que eres tú para entrar a Brio',
+          'Confirm it is you to sign in to BRIMX',
+          'Confirma que eres tú para entrar a BRIMX',
         ),
         options: const AuthenticationOptions(
           biometricOnly: true,

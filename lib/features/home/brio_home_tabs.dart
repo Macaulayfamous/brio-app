@@ -44,7 +44,7 @@ class BrioHomeTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labels = [tr('Community', 'Comunidad'), tr('Events', 'Eventos'), 'BRIO Shop'];
+    final labels = [tr('Community', 'Comunidad'), tr('Events', 'Eventos'), 'BRIMX Shop'];
     return Container(
       height: height,
       decoration: const BoxDecoration(
@@ -100,7 +100,7 @@ class BrioHomeHeader extends StatelessWidget {
     title: Row(children: [
       Image.asset('assets/branding/brio_mark.png', width: 30, height: 30, fit: BoxFit.contain),
       const SizedBox(width: 10),
-      Text('BRIO', style: shopText(21, weight: FontWeight.w900, color: AppColors.primary, spacing: 1.6)),
+      Text('BRIMX', style: shopText(21, weight: FontWeight.w900, color: AppColors.primary, spacing: 1.6)),
     ]),
     actions: [...actions, const SizedBox(width: 10)],
     bottom: PreferredSize(preferredSize: const Size.fromHeight(BrioHomeTabBar.height), child: tabs),

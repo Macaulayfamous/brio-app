@@ -223,14 +223,30 @@ class ShopBreakdownCard extends StatelessWidget {
           Expanded(child: Text(title ?? tr('Only you see this', 'Solo tú ves esto'), style: shopText(12, weight: FontWeight.w700, color: ShopColors.goldDeep))),
         ]),
         const SizedBox(height: 8),
-        ShopRow(tr('Amount charged', 'Monto cobrado'), m(b.grossMinor)),
-        ShopRow(tr('BRIO commission ${b.commissionBps ~/ 100}%', 'Comisión BRIO ${b.commissionBps ~/ 100}%'), m(b.commissionMinor), minus: true),
-        ShopRow(tr('Card processing', 'Procesamiento de tarjeta'), m(b.processingMinor), minus: true),
-        ShopRow(tr('VAT on these charges', 'IVA sobre estos cargos'), m(b.vatMinor), minus: true),
-        if (actualProcessingMinor != null)
-          ShopRow(tr('Stripe actual fee (reference)', 'Comisión real de Stripe (referencia)'), m(actualProcessingMinor!), valueColor: ShopColors.faint),
+        ShopRow(tr('Gross sale', 'Venta bruta'), m(b.grossMinor)),
+        if (b.legacySplit) ...[
+          // Orders from before the single fee keep their original lines.
+          ShopRow(tr('BRIMX commission ${b.commissionBps ~/ 100}%', 'Comisión BRIMX ${b.commissionBps ~/ 100}%'), m(b.commissionMinor), minus: true),
+          ShopRow(tr('Card processing', 'Procesamiento de tarjeta'), m(b.processingMinor), minus: true),
+          ShopRow(tr('VAT on these charges', 'IVA sobre estos cargos'), m(b.vatMinor), minus: true),
+        ] else ...[
+          ShopRow(tr('BRIMX commission + card fee + VAT', 'Comisión BRIMX + cargo por tarjeta + IVA'), m(b.feeMinor), minus: true),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              b.fixedPerUnitMinor > 0
+                  ? tr('${b.commissionBps ~/ 100}% + ${shopMoney(b.fixedPerUnitMinor, 'MXN')} per item sold',
+                      '${b.commissionBps ~/ 100}% + ${shopMoney(b.fixedPerUnitMinor, 'MXN')} por artículo vendido')
+                  : tr('${b.commissionBps ~/ 100}% of the sale', '${b.commissionBps ~/ 100}% de la venta'),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: shopText(11, color: ShopColors.faint),
+            ),
+          ),
+        ],
         const Divider(height: 18, color: ShopColors.line),
-        ShopRow(tr('Your estimated proceeds', 'Tus ingresos estimados'), m(b.proceedsMinor), strong: true, valueColor: AppColors.success),
+        ShopRow(tr('Net proceeds', 'Pago final'), m(b.proceedsMinor), strong: true, valueColor: AppColors.success),
         if ((note ?? '').isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(note!, style: shopText(11, color: ShopColors.faint, height: 1.45)),

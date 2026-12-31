@@ -262,7 +262,7 @@ class TrainerMatchApprovalService {
     }
 
     throw const ApiException(
-      message: 'Brio returned an invalid match approval.',
+      message: 'BRIMX returned an invalid match approval.',
     );
   }
 

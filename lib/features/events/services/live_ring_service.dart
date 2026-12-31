@@ -143,7 +143,7 @@ class LiveRingService {
     }
 
     throw const ApiException(
-      message: 'Brio returned an invalid live ring state.',
+      message: 'BRIMX returned an invalid live ring state.',
     );
   }
 

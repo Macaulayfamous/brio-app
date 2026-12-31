@@ -82,7 +82,7 @@ class _TrophyGalleryScreenState extends State<TrophyGalleryScreen> {
     if (_items.isEmpty)
       return const _Message(
         'Your gallery is waiting',
-        'Brio Verified achievements issued after official events will appear here automatically.',
+        'BRIMX Verified achievements issued after official events will appear here automatically.',
       );
     return Column(
       children: [
@@ -200,7 +200,7 @@ class _MuseumCardState extends State<_MuseumCard> {
                         SizedBox(width: 5),
                         Flexible(
                           child: BrioText(
-                            'BRIO VERIFIED',
+                            'BRIMX VERIFIED',
                             style: TextStyle(
                               color: Color(0xFF278457),
                               fontSize: 9,
@@ -408,7 +408,7 @@ class _OfficialAchievementRecordScreenState
       children: [
         const Icon(Icons.verified, color: Color(0xFF187A3D), size: 58),
         const BrioText(
-          'BRIO VERIFIED',
+          'BRIMX VERIFIED',
           textAlign: TextAlign.center,
           style: TextStyle(
             color: Color(0xFF187A3D),
@@ -430,7 +430,7 @@ class _OfficialAchievementRecordScreenState
         _Row('Event ID', a.eventId),
         _Row('Issued by', a.issuingOrganization),
         _Row('Certified by', a.certifyingOrganization),
-        const _Row('Verification', 'Brio Verified'),
+        const _Row('Verification', 'BRIMX Verified'),
         if (a.division != null) _Row('Division', a.division!),
         if (a.competitionWeight != null)
           _Row(

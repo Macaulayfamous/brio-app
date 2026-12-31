@@ -96,7 +96,7 @@ class _BrioScanScreenState extends State<BrioScanScreen> {
         Positioned(
           left: 24, right: 24, top: size.height / 2 + box / 2 + 24,
           child: Column(children: [
-            Text(tr('BRIO Scan · Pickup', 'BRIO Scan · Entrega'), style: shopText(16, weight: FontWeight.w700, color: Colors.white)),
+            Text(tr('BRIMX Scan · Pickup', 'BRIMX Scan · Entrega'), style: shopText(16, weight: FontWeight.w700, color: Colors.white)),
             const SizedBox(height: 6),
             Text(tr('Point at the buyer’s pickup QR. The order is marked delivered right away.', 'Apunta al QR de entrega del comprador. El pedido se marca entregado al instante.'),
                 textAlign: TextAlign.center, style: shopText(12.5, color: Colors.white.withValues(alpha: .75), height: 1.45)),

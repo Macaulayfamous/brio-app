@@ -95,7 +95,7 @@ class EventWeighInService {
     final data = response['data'];
     if (value is! Map && data is Map) value = data['weighIn'];
     if (value is! Map) {
-      throw const ApiException(message: 'Brio returned an invalid weigh-in.');
+      throw const ApiException(message: 'BRIMX returned an invalid weigh-in.');
     }
 
     return EventWeighIn.fromJson(Map<String, dynamic>.from(value));

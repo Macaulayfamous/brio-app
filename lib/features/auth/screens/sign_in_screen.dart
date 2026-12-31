@@ -306,8 +306,8 @@ class _SignInScreenState extends State<SignInScreen> {
                   children: [
                     TextSpan(
                       text: _isCreatingAccount
-                          ? tr('Already on Brio? ', '¿Ya tienes cuenta? ')
-                          : tr('New to Brio? ', '¿Nuevo en Brio? '),
+                          ? tr('Already on BRIMX? ', '¿Ya tienes cuenta? ')
+                          : tr('New to BRIMX? ', '¿Nuevo en BRIMX? '),
                     ),
                     TextSpan(
                       text: _isCreatingAccount

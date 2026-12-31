@@ -76,7 +76,7 @@ class _Card extends StatelessWidget {
     final subtitle = failed
         ? tr('Your post is saved. Try again.', 'Tu publicación está guardada. Inténtalo de nuevo.')
         : posted
-        ? tr('Your post is live on Brio.', 'Tu publicación ya está en Brio.')
+        ? tr('Your post is live on BRIMX.', 'Tu publicación ya está en BRIMX.')
         : more > 0
         ? tr('$more more waiting', '$more más en espera')
         : job.text.isNotEmpty
