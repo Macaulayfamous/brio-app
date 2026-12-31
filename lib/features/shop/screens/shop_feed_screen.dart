@@ -41,7 +41,8 @@ class _ShopFeedScreenState extends State<ShopFeedScreen> {
   bool get _narrowed => _search.text.trim().isNotEmpty || _filter != 'all' || _category.isNotEmpty || _minPrice != null || _maxPrice != null;
   int get _extraFilters => (_category.isNotEmpty ? 1 : 0) + (_minPrice != null || _maxPrice != null ? 1 : 0);
 
-  bool get _seller => const ['TRAINER', 'ORGANIZER'].contains(Viewer.role);
+  // Boxers see it too: they can ask their gym to sell, and affiliates run their shop here (RF-067).
+  bool get _seller => const ['TRAINER', 'ORGANIZER', 'BOXER'].contains(Viewer.role);
 
   @override
   void initState() {

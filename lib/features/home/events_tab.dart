@@ -8,6 +8,8 @@ import '../events/models/brio_event.dart';
 import '../events/screens/boxer/boxer_event_detail_screen.dart';
 import '../events/screens/organizer/organizer_event_detail_screen.dart';
 import '../events/services/event_service.dart';
+import '../calendar/calendar_screen.dart';
+import '../staff/event_staff_screen.dart';
 import '../shop/services/shop_service.dart';
 import '../shop/widgets/shop_ui.dart';
 import 'brio_home_tabs.dart';
@@ -72,6 +74,25 @@ class _EventsTabState extends State<EventsTab> {
     };
   }
 
+  Future<void> _openCalendar() async {
+    if (Viewer.role == 'BOXER') {
+      try {
+        if (!await ShopService.instance.calendarAccess()) {
+          if (mounted) {
+            AppSnackbar.error(context,
+                message: tr('Ask your gym or trainer to turn on My Calendar for you.', 'Pide a tu gimnasio o entrenador que active tu calendario.'));
+          }
+          return;
+        }
+      } catch (e) {
+        if (mounted) AppSnackbar.error(context, message: shopErrorText(e));
+        return;
+      }
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => const CalendarScreen()));
+  }
+
   Future<void> _open(BrioEvent event) async {
     try {
       final fresh = await _service.getEvent(event.eventId);
@@ -99,7 +120,23 @@ class _EventsTabState extends State<EventsTab> {
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            BrioHomeHeader(tabs: widget.tabs),
+            BrioHomeHeader(
+              tabs: widget.tabs,
+              actions: [
+                // RF-077: My Calendar (boxers only when their gym turns it on).
+                // RF-121: staff code and the events I help with.
+                BrioHeaderButton(
+                  icon: Icons.badge_outlined,
+                  tooltip: tr('Event staff', 'Personal de eventos'),
+                  onTap: () => Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => const StaffHomeScreen())),
+                ),
+                BrioHeaderButton(
+                  icon: Icons.calendar_month_outlined,
+                  tooltip: tr('My calendar', 'Mi calendario'),
+                  onTap: _openCalendar,
+                ),
+              ],
+            ),
             SliverToBoxAdapter(
               child: SizedBox(
                 height: 58,

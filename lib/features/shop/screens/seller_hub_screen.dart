@@ -10,6 +10,8 @@ import '../widgets/shop_ui.dart';
 import 'brio_scan_screen.dart';
 import 'product_editor_screen.dart';
 import 'promotions_screen.dart';
+import 'reports_screen.dart';
+import 'affiliates_screen.dart';
 import 'sale_detail_screen.dart';
 import 'shop_setup_screen.dart';
 
@@ -121,6 +123,33 @@ class _SellerHubScreenState extends State<SellerHubScreen> with WidgetsBindingOb
 
   Widget _setup(MyShop shop) {
     if (!shop.roleAllowed) {
+      // RF-067: boxers sell only when their gym or trainer switches it on.
+      if (shop.role == 'BOXER') {
+        return ShopCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('Sell with your gym', 'Vende con tu gimnasio'), style: shopText(16, weight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text(
+              tr('Your gym or trainer can let you open your own shop in BRIMX Shop. Ask them here.',
+                  'Tu gimnasio o entrenador puede permitirte abrir tu propia tienda en BRIMX Shop. Pídeselo aquí.'),
+              style: shopText(12.5, color: ShopColors.muted, height: 1.45),
+            ),
+            const SizedBox(height: 12),
+            ShopButton(
+              label: tr('Ask my gym to let me sell', 'Pedir a mi gimnasio vender'),
+              icon: Icons.storefront_outlined,
+              onTap: () async {
+                try {
+                  await _shop.requestToSell();
+                  if (mounted) AppSnackbar.success(context, message: tr('Request sent to your gym.', 'Solicitud enviada a tu gimnasio.'));
+                } catch (e) {
+                  if (mounted) AppSnackbar.error(context, message: shopErrorText(e));
+                }
+              },
+            ),
+          ]),
+        );
+      }
       return ShopCard(
         child: Text(tr('Selling in BRIMX Shop is for gyms, trainers and promoters.', 'Vender en BRIMX Shop es para gimnasios, entrenadores y promotores.'),
             style: shopText(13, color: ShopColors.muted, height: 1.45)),
@@ -178,18 +207,32 @@ class _SellerHubScreenState extends State<SellerHubScreen> with WidgetsBindingOb
           ),
         ),
       ),
-      // RF-060: promotions for licensed gyms, trainers and promoters only.
       if (canAdd) ...[
+        // RF-060: promotions are for gyms, trainers and promoters, not affiliate boxers.
+        if (shop?.role != 'BOXER') ...[
         const SliverToBoxAdapter(child: SizedBox(height: 10)),
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverToBoxAdapter(
-            child: ShopButton(
-              label: tr('Promotions', 'Promociones'),
-              icon: Icons.local_offer_outlined,
-              outline: true,
-              onTap: () => _push(const PromotionsScreen()),
-            ),
+            child: ShopButton(label: tr('Promotions', 'Promociones'), icon: Icons.local_offer_outlined, outline: true, onTap: () => _push(const PromotionsScreen())),
+          ),
+        ),
+        ],
+        // RF-068: gyms and trainers let their boxers sell.
+        if (shop?.role == 'TRAINER') ...[
+        const SliverToBoxAdapter(child: SizedBox(height: 10)),
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          sliver: SliverToBoxAdapter(
+            child: ShopButton(label: tr('Affiliate shops', 'Tiendas afiliadas'), icon: Icons.groups_outlined, outline: true, onTap: () => _push(const AffiliatesScreen())),
+          ),
+        ),
+        ],
+        const SliverToBoxAdapter(child: SizedBox(height: 10)),
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          sliver: SliverToBoxAdapter(
+            child: ShopButton(label: tr('Reports', 'Reportes'), icon: Icons.insights_outlined, outline: true, onTap: () => _push(ReportsScreen(currency: shop!.currency))),
           ),
         ),
       ],

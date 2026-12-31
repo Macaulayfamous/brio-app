@@ -532,3 +532,26 @@ class MyShop {
     );
   }
 }
+
+/// Seller Reports for one period (RF-090 – RF-098). All money in minor units.
+class ShopReport {
+  const ShopReport(this.j);
+  final Map<String, dynamic> j;
+
+  Map<String, dynamic> get _k => Map<String, dynamic>.from((j['kpis'] as Map?) ?? const {});
+  String get period => _s(j['period']);
+  String get date => _s(j['date']);
+  String get currency => _s(j['currency']).isEmpty ? 'MXN' : _s(j['currency']);
+  DateTime? get from => DateTime.tryParse(_s(j['from']));
+  DateTime? get to => DateTime.tryParse(_s(j['to']));
+  int k(String key) => _i(_k[key]);
+  int? kOrNull(String key) => _k[key] == null ? null : _i(_k[key]);
+  bool flag(String key) => _k[key] == true;
+
+  List<Map<String, dynamic>> _maps(String key) =>
+      ((j[key] as List?) ?? const []).whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+  List<Map<String, dynamic>> get chart => _maps('chart');
+  List<Map<String, dynamic>> get products => _maps('products');
+  List<Map<String, dynamic>> get movements => _maps('movements');
+  List<String> get currencies => _strings(j['currencies']);
+}

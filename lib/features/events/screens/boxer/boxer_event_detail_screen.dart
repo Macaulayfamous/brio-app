@@ -19,6 +19,7 @@ import '../../../boxer/services/boxer_service.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../services/event_service.dart';
 import '../../../../core/utils/brio_links.dart';
+import '../../widgets/event_live_section.dart';
 
 class BoxerEventDetailScreen extends StatefulWidget {
   const BoxerEventDetailScreen({required this.event, super.key});
@@ -561,6 +562,9 @@ class _BoxerEventDetailScreenState extends State<BoxerEventDetailScreen> {
                 statusLabel: _statusLabel,
                 statusColor: _statusColor,
               ),
+              const SizedBox(height: 16),
+              // RF-008 – RF-013: likes, comments, share, live fight and reviews.
+              EventLiveSection(event: widget.event),
               const SizedBox(height: 16),
               if (_isLoadingRegistration)
                 const _LoadingRegistrationCard()

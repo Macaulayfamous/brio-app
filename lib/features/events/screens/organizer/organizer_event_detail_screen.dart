@@ -16,6 +16,9 @@ import '../../../event_documents/screens/event_documents_screen.dart';
 import '../../../event_documents/screens/safety_documents_screen.dart' show RetentionPolicyNote;
 import '../create_event/create_event_screen.dart';
 import '../../../../core/widgets/app_snackbar.dart';
+import '../../widgets/event_live_section.dart';
+import '../../../shop/widgets/shop_ui.dart';
+import '../../../staff/event_staff_screen.dart';
 
 class OrganizerEventDetailScreen extends StatefulWidget {
   const OrganizerEventDetailScreen({required this.initialEvent, super.key});
@@ -607,7 +610,26 @@ class _OrganizerEventDetailScreenState
 
                   _StatisticsGrid(event: _event),
 
+                  // RF-008 – RF-013: what the community sees on the event page.
+                  if (_event.status.toUpperCase() != 'DRAFT') ...[
+                    const SizedBox(height: 16),
+                    EventLiveSection(key: ValueKey(_event.status), event: _event),
+                  ],
+
                   const SizedBox(height: 24),
+
+                  // RF-125: Event staff (after publication, until the event ends).
+                  if (!['DRAFT', 'COMPLETED', 'CANCELLED'].contains(_event.status.toUpperCase())) ...[
+                    ShopButton(
+                      label: tr('Event staff', 'Personal del evento'),
+                      icon: Icons.badge_outlined,
+                      outline: true,
+                      onTap: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(builder: (_) => EventStaffScreen(event: _event)),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
 
                   const _SectionTitle(title: 'Event management'),
 

@@ -176,6 +176,62 @@ class ShopService {
     return o;
   }
 
+  // RF-067 – RF-074: affiliate shops.
+  final ValueNotifier<List<Map<String, dynamic>>?> affiliates = ValueNotifier(null);
+
+  Future<List<Map<String, dynamic>>> loadAffiliates() async => affiliates.value =
+      ((await _get('/me/affiliates'))['affiliates'] as List? ?? const []).whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+  Future<void> setAffiliate(String boxerId, bool enabled) async {
+    await _post('/me/affiliates/$boxerId', {'enabled': enabled});
+    await loadAffiliates();
+  }
+  Future<void> declineAffiliate(String boxerId) async {
+    await _post('/me/affiliates/$boxerId/decline');
+    await loadAffiliates();
+  }
+  Future<Map<String, dynamic>> requestToSell() => _post('/affiliate-request');
+
+  // RF-119 – RF-129: event staff.
+  Future<Map<String, dynamic>> eventStaff(String eventId) => _get('/events/$eventId/staff');
+  Future<Map<String, dynamic>> inviteStaff(String eventId, Map<String, dynamic> body) => _post('/events/$eventId/staff/invites', body);
+  Future<Map<String, dynamic>> cancelStaffInvite(String eventId, String inviteId) async =>
+      _api.delete('$_base/events/$eventId/staff/invites/$inviteId', accessToken: await _token());
+  Future<Map<String, dynamic>> removeStaff(String eventId, String userId) async =>
+      _api.delete('$_base/events/$eventId/staff/$userId', accessToken: await _token());
+  Future<Map<String, dynamic>> claimStaffCode(String code) => _post('/staff/claim', {'code': code});
+  Future<List<Map<String, dynamic>>> myStaffEvents() async =>
+      ((await _get('/staff/events'))['events'] as List? ?? const []).whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+
+  // RF-077 – RF-089: My Calendar.
+  Future<bool> calendarAccess() async => (await _get('/calendar/access'))['enabled'] == true;
+  Future<Map<String, dynamic>> calendarMonth(String month) => _get('/calendar?month=$month');
+  Future<Map<String, dynamic>> saveAppointment(Map<String, dynamic> body, {String? id}) =>
+      id == null ? _post('/calendar/appointments', body) : _put('/calendar/appointments/$id', body);
+  Future<Map<String, dynamic>> deleteAppointment(String id) async =>
+      _api.delete('$_base/calendar/appointments/$id', accessToken: await _token());
+  Future<void> setAffiliateCalendar(String boxerId, bool enabled) async {
+    await _post('/me/affiliates/$boxerId/calendar', {'enabled': enabled});
+    await loadAffiliates();
+  }
+
+  // RF-008 – RF-013: event likes, comments, shares and reviews.
+  Future<Map<String, dynamic>> eventSocial(String eventId) => _get('/events/$eventId/social');
+  Future<Map<String, dynamic>> likeEvent(String eventId, bool like) => _post('/events/$eventId/like', {'like': like});
+  Future<Map<String, dynamic>> commentEvent(String eventId, String text) => _post('/events/$eventId/comments', {'text': text});
+  Future<Map<String, dynamic>> deleteEventComment(String eventId, String commentId) async =>
+      _api.delete('$_base/events/$eventId/comments/$commentId', accessToken: await _token());
+  Future<Map<String, dynamic>> shareEvent(String eventId) => _post('/events/$eventId/share');
+  Future<Map<String, dynamic>> reviewEvent(String eventId, int rating, String comment) =>
+      _post('/events/$eventId/reviews', {'rating': rating, 'comment': comment});
+  Future<Map<String, dynamic>> likeReview(String eventId, String authorId, bool like) =>
+      _post('/events/$eventId/reviews/$authorId/like', {'like': like});
+
+  /// RF-090 – RF-098: one report period (day | week | month | year) around [date] (YYYY-MM-DD).
+  Future<ShopReport> report({required String period, required String date, String? currency}) async {
+    final params = {'period': period, 'date': date, 'currency': ?currency};
+    return ShopReport(await _get('/me/reports?${Uri(queryParameters: params).query}'));
+  }
+
   // RF-060 – RF-062: promotions.
   final ValueNotifier<List<ShopPromotion>?> promotions = ValueNotifier(null);
 
@@ -230,6 +286,7 @@ class ShopService {
     sales.value = null;
     totals.value = const [];
     promotions.value = null;
+    affiliates.value = null;
   }
 }
 
