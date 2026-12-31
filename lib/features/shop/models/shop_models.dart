@@ -109,6 +109,87 @@ class ShopBreakdown {
   }
 }
 
+/// A running promotion on a product, worked out by the server (RF-059, 061, 062).
+class ShopPromo {
+  const ShopPromo({
+    required this.promoId,
+    required this.type,
+    required this.title,
+    required this.percent,
+    required this.regularPriceMinor,
+    required this.finalPriceMinor,
+    required this.savingsMinor,
+    required this.endsAt,
+  });
+
+  final String promoId;
+  final String type; // DISCOUNT | SPECIAL_OFFER
+  final String title;
+  final int percent;
+  final int regularPriceMinor;
+  final int finalPriceMinor;
+  final int savingsMinor;
+  final DateTime? endsAt;
+
+  bool get isOffer => type == 'SPECIAL_OFFER';
+
+  /// Short label: the offer title, or "−20%".
+  String get label => isOffer && title.isNotEmpty ? title : '−$percent%';
+
+  factory ShopPromo.fromJson(Map<String, dynamic> j) => ShopPromo(
+    promoId: _s(j['promoId']),
+    type: _s(j['type']),
+    title: _s(j['title']),
+    percent: _i(j['percent']),
+    regularPriceMinor: _i(j['regularPriceMinor']),
+    finalPriceMinor: _i(j['finalPriceMinor']),
+    savingsMinor: _i(j['savingsMinor']),
+    endsAt: DateTime.tryParse(_s(j['endsAt']))?.toLocal(),
+  );
+}
+
+/// A seller's promotion in Seller Hub > Promotions.
+class ShopPromotion {
+  const ShopPromotion({
+    required this.promoId,
+    required this.type,
+    required this.title,
+    required this.percent,
+    required this.todayOnly,
+    required this.startsAt,
+    required this.endsAt,
+    required this.productIds,
+    required this.active,
+    required this.state,
+  });
+
+  final String promoId;
+  final String type;
+  final String title;
+  final int percent;
+  final bool todayOnly;
+  final DateTime? startsAt;
+  final DateTime? endsAt;
+  final List<String> productIds;
+  final bool active;
+  final String state; // RUNNING | SCHEDULED | ENDED | OFF
+
+  bool get isOffer => type == 'SPECIAL_OFFER';
+
+  factory ShopPromotion.fromJson(Map<String, dynamic> j) => ShopPromotion(
+    promoId: _s(j['promoId']),
+    type: _s(j['type']),
+    title: _s(j['title']),
+    percent: _i(j['percent']),
+    todayOnly: j['todayOnly'] == true,
+    startsAt: DateTime.tryParse(_s(j['startsAt']))?.toLocal(),
+    endsAt: DateTime.tryParse(_s(j['endsAt']))?.toLocal(),
+    productIds: _strings(j['productIds']),
+    active: j['active'] == true,
+    state: _s(j['state']),
+  );
+}
+
 class ShopProduct {
   const ShopProduct({
     required this.productId,
@@ -130,7 +211,10 @@ class ShopProduct {
     this.unitCostMinor,
     this.perUnit,
     this.photoKeys = const [],
-  });
+    int? finalPriceMinor,
+    this.promo,
+    this.bestSeller = false,
+  }) : finalPriceMinor = finalPriceMinor ?? priceMinor;
 
   final String productId;
   final String title;
@@ -154,7 +238,14 @@ class ShopProduct {
   final ShopBreakdown? perUnit;
   final List<String> photoKeys;
 
+  /// Price the buyer pays now (after any running promotion).
+  final int finalPriceMinor;
+  final ShopPromo? promo;
+  final bool bestSeller;
+
   bool get soldOut => available <= 0;
+  bool get onPromo => promo != null && finalPriceMinor < priceMinor;
+  String get finalPrice => shopMoney(finalPriceMinor, currency);
   bool get isPublic => visibility == 'PUBLIC';
   bool get isHidden => status == 'HIDDEN';
   String get price => shopMoney(priceMinor, currency);
@@ -180,6 +271,9 @@ class ShopProduct {
     unitCostMinor: _iOrNull(j['unitCostMinor']),
     perUnit: j['perUnit'] is Map ? ShopBreakdown.fromJson(Map<String, dynamic>.from(j['perUnit'] as Map)) : null,
     photoKeys: _strings(j['photoKeys']),
+    finalPriceMinor: j['finalPriceMinor'] == null ? null : _i(j['finalPriceMinor']),
+    promo: j['promo'] is Map ? ShopPromo.fromJson(Map<String, dynamic>.from(j['promo'] as Map)) : null,
+    bestSeller: j['bestSeller'] == true,
   );
 }
 

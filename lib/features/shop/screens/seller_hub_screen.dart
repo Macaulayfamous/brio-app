@@ -9,6 +9,7 @@ import '../services/shop_service.dart';
 import '../widgets/shop_ui.dart';
 import 'brio_scan_screen.dart';
 import 'product_editor_screen.dart';
+import 'promotions_screen.dart';
 import 'sale_detail_screen.dart';
 import 'shop_setup_screen.dart';
 
@@ -177,6 +178,21 @@ class _SellerHubScreenState extends State<SellerHubScreen> with WidgetsBindingOb
           ),
         ),
       ),
+      // RF-060: promotions for licensed gyms, trainers and promoters only.
+      if (canAdd) ...[
+        const SliverToBoxAdapter(child: SizedBox(height: 10)),
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          sliver: SliverToBoxAdapter(
+            child: ShopButton(
+              label: tr('Promotions', 'Promociones'),
+              icon: Icons.local_offer_outlined,
+              outline: true,
+              onTap: () => _push(const PromotionsScreen()),
+            ),
+          ),
+        ),
+      ],
       const SliverToBoxAdapter(child: SizedBox(height: 12)),
       ValueListenableBuilder<List<ShopProduct>?>(
         valueListenable: _shop.myProducts,

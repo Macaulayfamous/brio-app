@@ -58,11 +58,25 @@ class ShopService {
   // Buyer
   // ---------------------------------------------------------------------------
 
-  Future<List<ShopProduct>> loadFeed({String query = ''}) async {
+  /// RF-059: [filter] is all | discounts | offers | best. Prices are in minor units.
+  Future<List<ShopProduct>> loadFeed({
+    String query = '',
+    String filter = 'all',
+    String category = '',
+    int? minPriceMinor,
+    int? maxPriceMinor,
+  }) async {
     final q = query.trim();
-    final r = await _get(q.isEmpty ? '/feed' : '/feed?q=${Uri.encodeQueryComponent(q)}');
-    final list = _list(r['products'], ShopProduct.fromJson);
-    if (q.isEmpty) feed.value = list;
+    final params = <String, String>{
+      if (q.isNotEmpty) 'q': q,
+      if (filter != 'all') 'filter': filter,
+      if (category.isNotEmpty) 'category': category,
+      if (minPriceMinor != null && minPriceMinor > 0) 'minPrice': '$minPriceMinor',
+      if (maxPriceMinor != null && maxPriceMinor > 0) 'maxPrice': '$maxPriceMinor',
+    };
+    final path = params.isEmpty ? '/feed' : '/feed?${Uri(queryParameters: params).query}';
+    final list = _list((await _get(path))['products'], ShopProduct.fromJson);
+    if (params.isEmpty) feed.value = list;
     return list;
   }
 
@@ -71,8 +85,20 @@ class ShopService {
     return ShopProduct.fromJson(Map<String, dynamic>.from(r['product'] as Map));
   }
 
-  Future<ShopOrder> checkout({required String productId, required int quantity, required String idempotencyKey}) async {
-    final r = await _post('/checkout', {'productId': productId, 'quantity': quantity, 'idempotencyKey': idempotencyKey});
+  /// [expectedUnitPriceMinor]: the price the buyer saw; the server refuses with
+  /// PRICE_CHANGED if a promotion started or ended since (RF-066).
+  Future<ShopOrder> checkout({
+    required String productId,
+    required int quantity,
+    required String idempotencyKey,
+    int? expectedUnitPriceMinor,
+  }) async {
+    final r = await _post('/checkout', {
+      'productId': productId,
+      'quantity': quantity,
+      'idempotencyKey': idempotencyKey,
+      'expectedUnitPriceMinor': ?expectedUnitPriceMinor,
+    });
     return ShopOrder.fromJson(Map<String, dynamic>.from(r['order'] as Map));
   }
 
@@ -150,6 +176,38 @@ class ShopService {
     return o;
   }
 
+  // RF-060 – RF-062: promotions.
+  final ValueNotifier<List<ShopPromotion>?> promotions = ValueNotifier(null);
+
+  Future<List<ShopPromotion>> loadPromotions() async =>
+      promotions.value = _list((await _get('/me/promotions'))['promotions'], ShopPromotion.fromJson);
+
+  Future<ShopPromotion> savePromotion({String? promoId, required Map<String, dynamic> body}) async {
+    final r = promoId == null ? await _post('/me/promotions', body) : await _put('/me/promotions/$promoId', body);
+    final saved = ShopPromotion.fromJson(Map<String, dynamic>.from(r['promotion'] as Map));
+    _putPromo(saved);
+    return saved;
+  }
+
+  Future<ShopPromotion> setPromotionActive(String promoId, bool active) async {
+    final r = await _post('/me/promotions/$promoId/active', {'active': active});
+    final saved = ShopPromotion.fromJson(Map<String, dynamic>.from(r['promotion'] as Map));
+    _putPromo(saved);
+    return saved;
+  }
+
+  void _putPromo(ShopPromotion p) {
+    final list = [...?promotions.value];
+    final i = list.indexWhere((x) => x.promoId == p.promoId);
+    if (i >= 0) {
+      list[i] = p;
+    } else {
+      list.insert(0, p);
+    }
+    promotions.value = list;
+    feed.value = null; // prices may have changed
+  }
+
   Future<ShopOrder> scan(String code) async {
     final r = await _post('/scan', {'code': code});
     final o = ShopOrder.fromJson(Map<String, dynamic>.from(r['order'] as Map));
@@ -171,6 +229,7 @@ class ShopService {
     myProducts.value = null;
     sales.value = null;
     totals.value = const [];
+    promotions.value = null;
   }
 }
 

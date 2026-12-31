@@ -203,6 +203,25 @@ class ShopRow extends StatelessWidget {
   );
 }
 
+/// Small one-line label on product photos: promotions (−20%, offer title) and Best seller.
+class ShopBadge extends StatelessWidget {
+  const ShopBadge(this.text, {super.key, this.gold = false});
+  final String text;
+  final bool gold;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(maxWidth: 130),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: gold ? ShopColors.gold : ShopColors.navy,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Text(text, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis,
+        style: shopText(10.5, weight: FontWeight.w800, color: gold ? ShopColors.navy : Colors.white)),
+  );
+}
+
 /// Seller-only money breakdown with the RF-029 note.
 class ShopBreakdownCard extends StatelessWidget {
   const ShopBreakdownCard({super.key, required this.b, required this.currency, this.title, this.note, this.actualProcessingMinor});

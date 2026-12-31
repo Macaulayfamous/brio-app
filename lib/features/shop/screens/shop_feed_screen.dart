@@ -7,6 +7,7 @@ import '../../../core/services/viewer.dart';
 import '../../home/brio_home_tabs.dart';
 import '../models/shop_models.dart';
 import '../services/shop_service.dart';
+import '../widgets/shop_fields.dart';
 import '../widgets/shop_ui.dart';
 import 'my_purchases_screen.dart';
 import 'product_detail_screen.dart';
@@ -27,8 +28,18 @@ class _ShopFeedScreenState extends State<ShopFeedScreen> {
   final _shop = ShopService.instance;
   final _search = TextEditingController();
   Timer? _debounce;
-  List<ShopProduct>? _results; // search results (null = showing the feed)
+  List<ShopProduct>? _results; // search/filter results (null = showing the feed)
   bool _failed = false;
+
+  // RF-059 filters and RF-076 Best Sellers.
+  String _filter = 'all';
+  String _category = '';
+  int? _minPrice; // minor units
+  int? _maxPrice;
+  int _loadSeq = 0;
+
+  bool get _narrowed => _search.text.trim().isNotEmpty || _filter != 'all' || _category.isNotEmpty || _minPrice != null || _maxPrice != null;
+  int get _extraFilters => (_category.isNotEmpty ? 1 : 0) + (_minPrice != null || _maxPrice != null ? 1 : 0);
 
   bool get _seller => const ['TRAINER', 'ORGANIZER'].contains(Viewer.role);
 
@@ -49,7 +60,7 @@ class _ShopFeedScreenState extends State<ShopFeedScreen> {
   Future<void> _refresh() async {
     try {
       await _shop.loadFeed();
-      if (_search.text.trim().isNotEmpty) await _runSearch(_search.text);
+      if (_narrowed) await _runSearch(_search.text);
       if (mounted) setState(() => _failed = false);
     } catch (_) {
       if (mounted) setState(() => _failed = _shop.feed.value == null);
@@ -58,7 +69,7 @@ class _ShopFeedScreenState extends State<ShopFeedScreen> {
 
   void _onSearch(String text) {
     _debounce?.cancel();
-    if (text.trim().isEmpty) {
+    if (!_narrowed) {
       setState(() => _results = null);
       return;
     }
@@ -66,10 +77,44 @@ class _ShopFeedScreenState extends State<ShopFeedScreen> {
   }
 
   Future<void> _runSearch(String text) async {
+    final seq = ++_loadSeq;
     try {
-      final r = await _shop.loadFeed(query: text);
-      if (mounted && _search.text.trim() == text.trim()) setState(() => _results = r);
+      final r = await _shop.loadFeed(
+        query: text,
+        filter: _filter,
+        category: _category,
+        minPriceMinor: _minPrice,
+        maxPriceMinor: _maxPrice,
+      );
+      if (mounted && seq == _loadSeq) setState(() => _results = r);
     } catch (_) {}
+  }
+
+  void _setFilter(String f) {
+    if (f == _filter) return;
+    setState(() {
+      _filter = f;
+      _results = _narrowed ? const [] : null;
+    });
+    if (_narrowed) _runSearch(_search.text);
+  }
+
+  Future<void> _openFilters() async {
+    final picked = await showModalBottomSheet<(String, int?, int?)>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _FilterSheet(category: _category, minPrice: _minPrice, maxPrice: _maxPrice),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _category = picked.$1;
+      _minPrice = picked.$2;
+      _maxPrice = picked.$3;
+      _results = _narrowed ? const [] : null;
+    });
+    if (_narrowed) _runSearch(_search.text);
   }
 
   Future<void> _openProduct(ShopProduct p) async {
@@ -118,6 +163,30 @@ class _ShopFeedScreenState extends State<ShopFeedScreen> {
                     child: _SearchField(controller: _search, onChanged: _onSearch),
                   ),
                 ),
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 44,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsets.fromLTRB(16 + inset, 4, 16 + inset, 4),
+                      children: [
+                        _FilterChip(
+                          label: _extraFilters > 0 ? tr('Filters · $_extraFilters', 'Filtros · $_extraFilters') : tr('Filters', 'Filtros'),
+                          icon: Icons.tune_rounded,
+                          selected: _extraFilters > 0,
+                          onTap: _openFilters,
+                        ),
+                        for (final f in const [
+                          ('all', 'All', 'Todo'),
+                          ('discounts', 'Discounts', 'Descuentos'),
+                          ('offers', 'Special offers', 'Ofertas especiales'),
+                          ('best', 'Best sellers', 'Más vendidos'),
+                        ])
+                          _FilterChip(label: tr(f.$2, f.$3), selected: _filter == f.$1, onTap: () => _setFilter(f.$1)),
+                      ],
+                    ),
+                  ),
+                ),
                 if (list == null && !_failed)
                   _grid(inset, [for (var i = 0; i < 6; i++) const _ProductSkeleton()])
                 else if (list == null)
@@ -136,7 +205,9 @@ class _ShopFeedScreenState extends State<ShopFeedScreen> {
                         ? ShopEmpty(
                             icon: Icons.search_off_rounded,
                             title: tr('No matches', 'Sin resultados'),
-                            body: tr('Try another product or seller name.', 'Prueba con otro producto o vendedor.'),
+                            body: _filter == 'all' && _extraFilters == 0
+                                ? tr('Try another product or seller name.', 'Prueba con otro producto o vendedor.')
+                                : tr('Nothing matches these filters right now.', 'Nada coincide con estos filtros por ahora.'),
                           )
                         : ShopEmpty(
                             icon: Icons.storefront_outlined,
@@ -210,7 +281,18 @@ class _ProductCard extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         AspectRatio(
           aspectRatio: 1,
-          child: Opacity(opacity: p.soldOut ? .55 : 1, child: ShopPhoto(p.cover, radius: 16)),
+          child: Stack(fit: StackFit.expand, children: [
+            Opacity(opacity: p.soldOut ? .55 : 1, child: ShopPhoto(p.cover, radius: 16)),
+            if (p.onPromo || p.bestSeller)
+              Positioned(
+                left: 8,
+                top: 8,
+                child: ShopBadge(
+                  p.onPromo ? p.promo!.label : tr('Best seller', 'Más vendido'),
+                  gold: p.onPromo ? p.promo!.isOffer : true,
+                ),
+              ),
+          ]),
         ),
         const SizedBox(height: 10),
         Text(p.title, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: shopText(13.5, weight: FontWeight.w600, height: 1.3)),
@@ -218,12 +300,19 @@ class _ProductCard extends StatelessWidget {
         Text(p.seller.name, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: shopText(11.5, color: ShopColors.muted)),
         const Spacer(),
         Row(children: [
-          Text(p.price, maxLines: 1, style: shopText(15, weight: FontWeight.w800, color: ShopColors.navy)),
+          Text(p.finalPrice, maxLines: 1, style: shopText(15, weight: FontWeight.w800, color: ShopColors.navy)),
           const SizedBox(width: 6),
+          if (p.onPromo)
+            Flexible(
+              child: Text(p.price, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis,
+                  style: shopText(11.5, color: ShopColors.faint).copyWith(decoration: TextDecoration.lineThrough)),
+            )
+          else ...[
           if (p.soldOut)
             Text(tr('| Sold out', '| Agotado'), style: shopText(11.5, weight: FontWeight.w600, color: ShopColors.faint))
           else if (low)
             Text(tr('| ${p.available} left', '| Quedan ${p.available}'), style: shopText(11.5, weight: FontWeight.w600, color: ShopColors.goldDeep)),
+          ],
         ]),
       ]),
     );
@@ -243,4 +332,143 @@ class _ProductSkeleton extends StatelessWidget {
     Spacer(),
     ShopSkeleton(width: 60, height: 16),
   ]);
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({required this.label, required this.selected, required this.onTap, this.icon});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? ShopColors.navy : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: selected ? ShopColors.navy : ShopColors.line),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[
+            Icon(icon, size: 16, color: selected ? Colors.white : ShopColors.ink),
+            const SizedBox(width: 6),
+          ],
+          Text(label, maxLines: 1, softWrap: false,
+              style: shopText(12.5, weight: FontWeight.w600, color: selected ? Colors.white : ShopColors.ink)),
+        ]),
+      ),
+    ),
+  );
+}
+
+/// Category and price range (on the price buyers pay now).
+class _FilterSheet extends StatefulWidget {
+  const _FilterSheet({required this.category, required this.minPrice, required this.maxPrice});
+  final String category;
+  final int? minPrice;
+  final int? maxPrice;
+
+  @override
+  State<_FilterSheet> createState() => _FilterSheetState();
+}
+
+class _FilterSheetState extends State<_FilterSheet> {
+  static const _categories = ['Gloves', 'Wraps', 'Apparel', 'Equipment', 'Protection', 'Other'];
+  static const _categoriesEs = ['Guantes', 'Vendas', 'Ropa', 'Equipo', 'Protección', 'Otro'];
+  late String _category = widget.category;
+  late final _min = TextEditingController(text: shopMajor(widget.minPrice));
+  late final _max = TextEditingController(text: shopMajor(widget.maxPrice));
+
+  @override
+  void dispose() {
+    _min.dispose();
+    _max.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+    child: SafeArea(
+      top: false,
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr('Filters', 'Filtros'), style: shopText(17, weight: FontWeight.w800)),
+        const SizedBox(height: 16),
+        Text(tr('Category', 'Categoría'), style: shopText(12, weight: FontWeight.w600, color: ShopColors.muted)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (var i = 0; i < _categories.length; i++)
+            ChoiceChip(
+              label: Text(tr(_categories[i], _categoriesEs[i])),
+              selected: _category == _categories[i],
+              onSelected: (_) => setState(() => _category = _category == _categories[i] ? '' : _categories[i]),
+              labelStyle: shopText(12.5, weight: FontWeight.w600, color: _category == _categories[i] ? Colors.white : ShopColors.ink),
+              selectedColor: ShopColors.navy,
+              backgroundColor: Colors.white,
+              showCheckmark: false,
+              side: BorderSide(color: _category == _categories[i] ? ShopColors.navy : ShopColors.line),
+              shape: const StadiumBorder(),
+            ),
+        ]),
+        const SizedBox(height: 18),
+        Text(tr('Price', 'Precio'), style: shopText(12, weight: FontWeight.w600, color: ShopColors.muted)),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(child: _priceField(_min, tr('Min', 'Mín'))),
+          const SizedBox(width: 12),
+          Expanded(child: _priceField(_max, tr('Max', 'Máx'))),
+        ]),
+        const SizedBox(height: 22),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => Navigator.pop(context, ('', null, null)),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+                side: const BorderSide(color: ShopColors.line),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              child: Text(tr('Clear', 'Limpiar'), style: shopText(14, weight: FontWeight.w700)),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: ShopButton(
+              label: tr('Show results', 'Ver resultados'),
+              onTap: () {
+                var lo = shopMinor(_min.text);
+                var hi = shopMinor(_max.text);
+                if (lo != null && hi != null && lo > hi) (lo, hi) = (hi, lo);
+                Navigator.pop(context, (_category, lo, hi));
+              },
+            ),
+          ),
+        ]),
+      ]),
+    ),
+  );
+
+  Widget _priceField(TextEditingController c, String hint) => TextField(
+    controller: c,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    style: shopText(14),
+    decoration: InputDecoration(
+      hintText: hint,
+      prefixText: r'$ ',
+      hintStyle: shopText(13.5, color: ShopColors.faint),
+      filled: true,
+      fillColor: ShopColors.page,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+    ),
+  );
 }

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/localization/app_locale.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_snackbar.dart';
+import '../../../core/network/api_client.dart';
 import '../models/shop_models.dart';
 import '../services/shop_service.dart';
 import '../widgets/shop_ui.dart';
@@ -58,7 +59,12 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     setState(() => _paying = true);
     _attemptKey ??= _newKey();
     try {
-      final order = await ShopService.instance.checkout(productId: _p.productId, quantity: _qty, idempotencyKey: _attemptKey!);
+      final order = await ShopService.instance.checkout(
+        productId: _p.productId,
+        quantity: _qty,
+        idempotencyKey: _attemptKey!,
+        expectedUnitPriceMinor: _p.finalPriceMinor,
+      );
       _attemptKey = null; // next tap is a new purchase
       if (!mounted) return;
       if (order.checkoutUrl != null) {
@@ -67,11 +73,28 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       if (!mounted) return;
       await Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => PurchaseDetailScreen(initial: order, justBought: true)));
     } catch (e) {
+      // RF-066: a promotion started or ended since the buyer looked. Show the new
+      // price and let them confirm again with a fresh attempt.
+      final changed = e is ApiException && e.responseBody?['code'] == 'PRICE_CHANGED';
+      if (changed) _attemptKey = null;
       if (mounted) AppSnackbar.error(context, message: shopErrorText(e));
       _refresh();
     } finally {
       if (mounted) setState(() => _paying = false);
     }
+  }
+
+  /// "Save $50 · Ends Sun 5 Jan" (savings and validity, RF-059).
+  String _promoLine(ShopPromo promo) {
+    final save = shopMoney(promo.savingsMinor * _qty, _p.currency);
+    final end = promo.endsAt;
+    if (end == null) return tr('Save $save', 'Ahorras $save');
+    final today = DateUtils.isSameDay(end.subtract(const Duration(seconds: 1)), DateTime.now());
+    final when = today
+        ? tr('Today only', 'Solo hoy')
+        : tr('Ends ${MaterialLocalizations.of(context).formatShortMonthDay(end)}',
+            'Termina ${MaterialLocalizations.of(context).formatShortMonthDay(end)}');
+    return '${tr('Save', 'Ahorras')} $save · $when';
   }
 
   @override
@@ -131,8 +154,29 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               ],
               Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: shopText(21, weight: FontWeight.w700, height: 1.25)),
               const SizedBox(height: 10),
+              if (p.onPromo) ...[
+                Row(children: [
+                  ShopBadge(p.promo!.label, gold: p.promo!.isOffer),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _promoLine(p.promo!),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: shopText(12, weight: FontWeight.w600, color: ShopColors.goldDeep),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 8),
+              ],
               Row(children: [
-                Text(shopMoney(p.priceMinor, p.currency, showCode: true), style: shopText(20, weight: FontWeight.w800, color: ShopColors.navy)),
+                Text(shopMoney(p.finalPriceMinor, p.currency, showCode: true), style: shopText(20, weight: FontWeight.w800, color: ShopColors.navy)),
+                if (p.onPromo) ...[
+                  const SizedBox(width: 8),
+                  Text(shopMoney(p.priceMinor, p.currency),
+                      style: shopText(13, color: ShopColors.faint).copyWith(decoration: TextDecoration.lineThrough)),
+                ],
                 const Spacer(),
                 Text(
                   _gone ? tr('Unavailable', 'No disponible') : p.soldOut ? tr('Sold out', 'Agotado') : tr('${p.available} available', '${p.available} disponibles'),
@@ -204,7 +248,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             ),
           ShopButton(
             label: canBuy
-                ? tr('Pay ${shopMoney(p.priceMinor * _qty, p.currency)}', 'Pagar ${shopMoney(p.priceMinor * _qty, p.currency)}')
+                ? tr('Pay ${shopMoney(p.finalPriceMinor * _qty, p.currency)}', 'Pagar ${shopMoney(p.finalPriceMinor * _qty, p.currency)}')
                 : _gone ? tr('No longer available', 'Ya no disponible') : tr('Sold out', 'Agotado'),
             icon: canBuy ? Icons.lock_outline_rounded : null,
             busy: _paying,
